@@ -1,6 +1,7 @@
 import type { Env } from './env';
 import { getSiteCoordinator } from './coordinator-binding';
 import { AppError } from './middleware/errors';
+import { timingSafeStringEqual } from './middleware/safe-equal';
 import type { Trace } from './observability/trace';
 
 const CORS_ALLOW_METHODS = 'GET,POST,PUT,PATCH,DELETE,OPTIONS';
@@ -173,7 +174,8 @@ function hasTraceTokenHeaderValue(req: Request): boolean {
 function hasValidAdminToken(req: Request, env: Pick<Env, 'ADMIN_TOKEN'>): boolean {
   const expected = env.ADMIN_TOKEN;
   if (!expected) return false;
-  return readBearerToken(req.headers.get('authorization')) === expected;
+  const presented = readBearerToken(req.headers.get('authorization'));
+  return presented !== null && timingSafeStringEqual(presented, expected);
 }
 
 function appendAuthorizationVary(res: Response): Response {
