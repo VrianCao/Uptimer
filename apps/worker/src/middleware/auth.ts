@@ -1,6 +1,7 @@
 import { createMiddleware } from 'hono/factory';
 
 import type { Env } from '../env';
+import { timingSafeStringEqual } from './safe-equal';
 import { AppError } from './errors';
 
 function readBearerToken(authHeader: string | undefined | null): string | null {
@@ -15,7 +16,8 @@ export function hasValidAdminTokenRequest(input: {
 }): boolean {
   const token = input.env.ADMIN_TOKEN;
   if (!token) return false;
-  return readBearerToken(input.req.header('authorization')) === token;
+  const presented = readBearerToken(input.req.header('authorization'));
+  return presented !== null && timingSafeStringEqual(presented, token);
 }
 
 export const requireAdmin = createMiddleware<{ Bindings: Env }>(async (c, next) => {

@@ -42,6 +42,7 @@ import {
 } from './public/monitor-runtime';
 import type { CompletedDueMonitor } from './scheduler/scheduled';
 import { LeaseLostError } from './scheduler/lease-guard';
+import { timingSafeStringEqual } from './middleware/safe-equal';
 
 const INTERNAL_REQUEST_MAX_BYTES = 256 * 1024;
 const INTERNAL_PROTOCOL_FORMAT = 'compact-v1';
@@ -61,10 +62,8 @@ function hasValidInternalAuth(request: Request, env: Env): boolean {
     return false;
   }
   const authorization = request.headers.get('Authorization');
-  return (
-    authorization === `Bearer ${env.ADMIN_TOKEN}` ||
-    readBearerToken(authorization) === env.ADMIN_TOKEN
-  );
+  const presented = readBearerToken(authorization);
+  return presented !== null && timingSafeStringEqual(presented, env.ADMIN_TOKEN);
 }
 
 function isInternalServiceRequest(request: Request): boolean {
