@@ -1,6 +1,10 @@
 import { z } from 'zod';
 
-import { customWebhookChannelConfigSchema, notificationMonitorIdsSchema } from '@uptimer/db';
+import {
+  customWebhookChannelConfigSchema,
+  notificationMonitorIdsSchema,
+  wpushChannelBaseSchema,
+} from '@uptimer/db';
 
 const workerSecretRefSchema = z
   .string()
@@ -82,10 +86,53 @@ export const telegramChannelPatchInputSchema = telegramChannelBaseInputSchema.su
 export type TelegramChannelCreateInput = z.infer<typeof telegramChannelCreateInputSchema>;
 export type TelegramChannelPatchInput = z.infer<typeof telegramChannelPatchInputSchema>;
 
+const wpushChannelBaseInputSchema = wpushChannelBaseSchema.extend({
+  api_key: z
+    .string()
+    .trim()
+    .min(1)
+    .max(4096)
+    .regex(/^[!-~]+$/, 'Invalid WPush API key')
+    .optional(),
+});
+
+export const wpushChannelCreateInputSchema = wpushChannelBaseInputSchema.superRefine((val, ctx) => {
+  const hasDirectKey = hasText(val.api_key);
+  const hasSecretRef = hasText(val.api_key_secret_ref);
+
+  if (hasDirectKey === hasSecretRef) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['api_key'],
+      message: 'provide exactly one of api_key or api_key_secret_ref',
+    });
+  }
+});
+
+export const wpushChannelPatchInputSchema = wpushChannelBaseInputSchema.superRefine((val, ctx) => {
+  const hasDirectKey = hasText(val.api_key);
+  const hasSecretRef = hasText(val.api_key_secret_ref);
+
+  if (hasDirectKey && hasSecretRef) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['api_key'],
+      message: 'provide only one of api_key or api_key_secret_ref',
+    });
+  }
+});
+
+export type WpushChannelCreateInput = z.infer<typeof wpushChannelCreateInputSchema>;
+export type WpushChannelPatchInput = z.infer<typeof wpushChannelPatchInputSchema>;
+
 export const createNotificationChannelInputSchema = z.object({
   name: z.string().min(1),
   type: z.literal('webhook').default('webhook'),
-  config_json: z.union([customWebhookChannelConfigSchema, telegramChannelCreateInputSchema]),
+  config_json: z.union([
+    customWebhookChannelConfigSchema,
+    telegramChannelCreateInputSchema,
+    wpushChannelCreateInputSchema,
+  ]),
   is_active: z.boolean().optional(),
 });
 
@@ -95,7 +142,11 @@ export const patchNotificationChannelInputSchema = z
   .object({
     name: z.string().min(1).optional(),
     config_json: z
-      .union([customWebhookChannelConfigSchema, telegramChannelPatchInputSchema])
+      .union([
+        customWebhookChannelConfigSchema,
+        telegramChannelPatchInputSchema,
+        wpushChannelPatchInputSchema,
+      ])
       .optional(),
     is_active: z.boolean().optional(),
   })

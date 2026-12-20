@@ -81,6 +81,33 @@ Webhook 渠道的 `config_json` 字段（由 Zod 校验）：
 
 新渠道默认接收全部监控项的通知。编辑时省略该字段会保留原范围，显式传入 `[]` 恢复全部。删除监控项后，原 ID 会保留到管理员在编辑器中移除。如果所选监控项都已删除，渠道将停止匹配实际事件。
 
+## WPush 预设
+
+WPush 可以直接在通知渠道表单中配置，无需自行编写 Webhook 模板。
+
+该预设会向 `https://api.wpush.cn/api/v1/send` 发送表单编码请求。可配置以下选项。
+
+- 使用 `ADMIN_TOKEN` 加密后保存在 D1 的 API Key，或 Worker Secret 引用
+- 一个或多个 WPush 渠道值，例如 `wechat,app`
+- 可选的渠道实例 `option`
+- 可选的消息跳转 URL
+- 超时、标题模板、消息模板和事件过滤
+
+以下示例使用 Worker Secret。
+
+```json
+{
+  "preset": "wpush",
+  "api_key_secret_ref": "UPTIMER_WPUSH_API_KEY",
+  "channel": "wechat",
+  "option": "ops"
+}
+```
+
+请把实际 API Key 保存为 `api_key_secret_ref` 指定的 Worker Secret。若直接在管理界面输入 API Key，Uptimer 会先加密再保存，并且管理 API 不会返回密文。
+
+仅可引用专用绑定 `UPTIMER_WPUSH_API_KEY` 或带后缀的名称，例如 `UPTIMER_WPUSH_API_KEY_OPS`。后缀使用大写字母、数字和下划线。轮换 `ADMIN_TOKEN` 后需重新输入存储在 D1 中的 API Key。监控范围和事件筛选同时生效。投递错误省略第三方响应文本，以免暴露凭据。详见 [WPush API 指南](https://wpush.cn/docs/getting-started)。
+
 ## Payload 模式
 
 ### 模式 1：默认 JSON（无模板）
@@ -295,7 +322,7 @@ wrangler d1 execute uptimer --local \
 
 ## 已知限制
 
-- 目前仅支持 Webhook 渠道（无内置 Email、Telegram 等）
+- 内置预设包括 Telegram 和 WPush。邮件通知可通过外部服务发送。
 - 模板替换始终产生字符串（详见上方「类型说明」）
 - `payload_template` 的 JSON 深度上限为 32 层
 

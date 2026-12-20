@@ -81,6 +81,33 @@ Set `monitor_ids` on a channel to restrict delivery to up to 200 existing monito
 
 New channels default to all monitors. Omitting the field on edit preserves the scope. Send `[]` to explicitly restore all monitors. Deleting a monitor leaves its ID selected until you remove it in the editor. If all selected monitors are gone, the channel stops matching live events.
 
+## WPush Preset
+
+WPush can be configured from the notification channel form without writing a custom webhook template.
+
+The preset sends form-encoded requests to `https://api.wpush.cn/api/v1/send`. You can configure these options.
+
+- an API key encrypted in D1 using `ADMIN_TOKEN`, or a Worker Secret reference
+- one or more WPush channel values such as `wechat,app`
+- optional WPush channel instance `option`
+- optional message URL
+- timeout, title template, message template, and event filtering
+
+The following example uses a Worker Secret.
+
+```json
+{
+  "preset": "wpush",
+  "api_key_secret_ref": "UPTIMER_WPUSH_API_KEY",
+  "channel": "wechat",
+  "option": "ops"
+}
+```
+
+Store the actual API key as the Worker Secret named by `api_key_secret_ref`. When a key is entered directly in the Admin UI, Uptimer encrypts it before storing the channel configuration and never returns the ciphertext through the Admin API.
+
+Only dedicated bindings named `UPTIMER_WPUSH_API_KEY` or with a suffix such as `UPTIMER_WPUSH_API_KEY_OPS` are accepted. Use uppercase letters, digits and underscores in the suffix. After rotating `ADMIN_TOKEN`, re-enter any keys stored in D1. Channel monitor scope and event filters both apply. Delivery errors omit response text because it may contain credentials. See the [WPush API guide](https://wpush.cn/docs/getting-started).
+
 ## Payload Modes
 
 ### Mode 1: Default JSON (no template)
@@ -295,7 +322,7 @@ wrangler d1 execute uptimer --local \
 
 ## Known Limitations
 
-- Only webhook channels are supported (no built-in email, Telegram, etc.)
+- Built-in presets include Telegram and WPush. For email, configure a delivery provider.
 - Template substitution always produces strings (see Type Caveat above)
 - `payload_template` JSON depth is capped at 32 levels
 
