@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hasValidAdminBearer } from './middleware/admin-token';
 import { getSiteCoordinator } from './coordinator-binding';
 import { runtimeProfile } from './runtime-profile';
 import paidCrons from './scheduler/paid-crons.json';
@@ -50,21 +51,8 @@ function normalizeTruthyHeader(value: string | null): boolean {
   return normalizeInternalTruthy(value);
 }
 
-function readBearerToken(authHeader: string | null): string | null {
-  if (!authHeader) return null;
-  const match = authHeader.match(/^Bearer\s+(.+)$/i);
-  return match?.[1] ?? null;
-}
-
 function hasValidInternalAuth(request: Request, env: Env): boolean {
-  if (!env.ADMIN_TOKEN) {
-    return false;
-  }
-  const authorization = request.headers.get('Authorization');
-  return (
-    authorization === `Bearer ${env.ADMIN_TOKEN}` ||
-    readBearerToken(authorization) === env.ADMIN_TOKEN
-  );
+  return hasValidAdminBearer(request.headers.get('Authorization'), env.ADMIN_TOKEN);
 }
 
 function isInternalServiceRequest(request: Request): boolean {
