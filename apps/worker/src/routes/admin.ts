@@ -465,7 +465,9 @@ adminRoutes.post('/monitors', async (c) => {
   const groupSortOrder =
     input.group_sort_order ?? (await findGroupSortOrder(c.env.DB, groupName)) ?? 0;
 
-  const inserted = await db
+  // Drizzle's returning().get() uses raw(), which cannot open a guarded D1 write.
+  // Batch the statement so the legacy writer flag and RETURNING share a transaction.
+  const insert = db
     .insert(monitors)
     .values({
       name: input.name,
@@ -526,8 +528,11 @@ adminRoutes.post('/monitors', async (c) => {
       createdAt: now,
       updatedAt: now,
     })
-    .returning()
-    .get();
+    .returning();
+  const [[inserted]] = await db.batch([insert]);
+  if (!inserted) {
+    throw new AppError(500, 'INTERNAL', 'Failed to create monitor');
+  }
 
   if (input.group_sort_order !== undefined) {
     await syncGroupSortOrder(c.env.DB, groupName, groupSortOrder, now, inserted.id);
@@ -623,7 +628,8 @@ adminRoutes.patch('/monitors/:id', async (c) => {
     responseForbiddenKeywordMode: nextResponseForbiddenKeywordMode,
   });
 
-  const updated = await db
+  // As on create, keep RETURNING inside the guarded D1 batch.
+  const update = db
     .update(monitors)
     .set({
       name: input.name ?? existing.name,
@@ -665,8 +671,8 @@ adminRoutes.patch('/monitors/:id', async (c) => {
       updatedAt: now,
     })
     .where(eq(monitors.id, id))
-    .returning()
-    .get();
+    .returning();
+  const [[updated]] = await db.batch([update]);
 
   if (!updated) {
     throw new AppError(500, 'INTERNAL', 'Failed to update monitor');

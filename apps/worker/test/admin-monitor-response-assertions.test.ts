@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { Hono } from 'hono';
 
 vi.mock('../src/snapshots', () => ({
@@ -11,63 +11,8 @@ vi.mock('../src/monitor/tcp', () => ({
 import type { Env } from '../src/env';
 import { handleError, handleNotFound } from '../src/middleware/errors';
 import { adminRoutes } from '../src/routes/admin';
-import { createFakeD1Database, type FakeD1QueryHandler } from './helpers/fake-d1';
-
-type StoredMonitorRow = {
-  id: number;
-  name: string;
-  type: 'http' | 'tcp';
-  target: string;
-  display_url: string | null;
-  interval_sec: number;
-  timeout_ms: number;
-  http_method: string | null;
-  http_headers_json: string | null;
-  http_body: string | null;
-  follow_redirects: number;
-  expected_status_json: string | null;
-  forbidden_status_json: string | null;
-  response_keyword: string | null;
-  response_keyword_mode: 'contains' | 'regex' | null;
-  response_forbidden_keyword: string | null;
-  response_forbidden_keyword_mode: 'contains' | 'regex' | null;
-  group_name: string | null;
-  group_sort_order: number;
-  sort_order: number;
-  show_on_status_page: number;
-  is_active: number;
-  created_at: number;
-  updated_at: number;
-};
-
-function monitorRowToRaw(row: StoredMonitorRow): unknown[] {
-  return [
-    row.id,
-    row.name,
-    row.type,
-    row.target,
-    row.display_url,
-    row.interval_sec,
-    row.timeout_ms,
-    row.http_method,
-    row.http_headers_json,
-    row.http_body,
-    row.follow_redirects,
-    row.expected_status_json,
-    row.forbidden_status_json,
-    row.response_keyword,
-    row.response_keyword_mode,
-    row.response_forbidden_keyword,
-    row.response_forbidden_keyword_mode,
-    row.group_name,
-    row.group_sort_order,
-    row.sort_order,
-    row.show_on_status_page,
-    row.is_active,
-    row.created_at,
-    row.updated_at,
-  ];
-}
+import { withLegacyWriter } from '../src/legacy-upgrade';
+import { createSqliteD1 } from './helpers/sqlite-d1';
 
 function createAdminApp() {
   const app = new Hono<{ Bindings: Env }>();
@@ -77,69 +22,27 @@ function createAdminApp() {
   return app;
 }
 
-function createEnv(monitorsById: Map<number, StoredMonitorRow>): Env {
-  let nextMonitorId = 1000;
-
-  const handlers: FakeD1QueryHandler[] = [
-    {
-      match: 'select group_sort_order from monitors',
-      first: () => null,
-    },
-    {
-      match: 'insert into "monitors"',
-      raw: (args) => {
-        const row: StoredMonitorRow = {
-          id: nextMonitorId,
-          name: String(args[0]),
-          type: String(args[1]) as 'http' | 'tcp',
-          target: String(args[2]),
-          display_url: (args[3] as string | null) ?? null,
-          interval_sec: Number(args[4]),
-          timeout_ms: Number(args[5]),
-          http_method: (args[6] as string | null) ?? null,
-          http_headers_json: (args[7] as string | null) ?? null,
-          http_body: (args[8] as string | null) ?? null,
-          follow_redirects: args[9] === false || args[9] === 0 ? 0 : 1,
-          expected_status_json: (args[10] as string | null) ?? null,
-          forbidden_status_json: (args[11] as string | null) ?? null,
-          response_keyword: (args[12] as string | null) ?? null,
-          response_keyword_mode: (args[13] as StoredMonitorRow['response_keyword_mode']) ?? null,
-          response_forbidden_keyword: (args[14] as string | null) ?? null,
-          response_forbidden_keyword_mode:
-            (args[15] as StoredMonitorRow['response_forbidden_keyword_mode']) ?? null,
-          group_name: (args[16] as string | null) ?? null,
-          group_sort_order: Number(args[17]),
-          sort_order: Number(args[18]),
-          show_on_status_page: Number(args[19]),
-          is_active: Number(args[20]),
-          created_at: Number(args[21]),
-          updated_at: Number(args[22]),
-        };
-        monitorsById.set(row.id, row);
-        nextMonitorId += 1;
-        return [monitorRowToRaw(row)];
-      },
-    },
-    {
-      match: 'from "monitors" where "monitors"."id" = ?',
-      raw: (args) => {
-        const id = Number(args[0]);
-        const row = monitorsById.get(id);
-        return row ? [monitorRowToRaw(row)] : [];
-      },
-    },
-    {
-      match: 'public_snapshot_guard_versions',
-      run: () => ({ meta: { changes: 1 } }),
-    },
-  ];
-
-  return {
-    DB: createFakeD1Database(handlers),
+function createEnv(guarded = false): Env {
+  const { db, sqlite } = createSqliteD1();
+  onTestFinished(() => sqlite.close());
+  sqlite
+    .prepare('INSERT INTO monitors (id, name, type, target) VALUES (?, ?, ?, ?)')
+    .run(7, 'TCP Service', 'tcp', 'example.com:443');
+  if (guarded) {
+    sqlite.exec(`CREATE TRIGGER guard_insert BEFORE INSERT ON monitors
+      WHEN (SELECT defer_foreign_keys FROM pragma_defer_foreign_keys) IS NOT 1
+      BEGIN SELECT RAISE(ABORT, 'obsolete writer'); END;
+      CREATE TRIGGER guard_update BEFORE UPDATE ON monitors
+      WHEN (SELECT defer_foreign_keys FROM pragma_defer_foreign_keys) IS NOT 1
+      BEGIN SELECT RAISE(ABORT, 'obsolete writer'); END;`);
+  }
+  return withLegacyWriter({
+    DB: db,
+    UPTIMER_D1_LEGACY_FENCE: guarded ? '1' : '0',
     ADMIN_TOKEN: 'test-admin-token',
     ADMIN_RATE_LIMIT_MAX: '100',
     ADMIN_RATE_LIMIT_WINDOW_SEC: '60',
-  } as unknown as Env;
+  });
 }
 
 async function requestAdmin(
@@ -181,11 +84,54 @@ describe('admin monitor response assertion routes', () => {
     vi.clearAllMocks();
   });
 
+  it.each([
+    { type: 'tcp', target: 'example.com:22' },
+    { type: 'http', target: 'https://example.com/health' },
+  ])('creates a $type monitor behind the legacy write fence', async ({ type, target }) => {
+    const env = createEnv(true);
+    const body = {
+      name: 'Guarded',
+      type,
+      target,
+      group_name: 'Server',
+      show_on_status_page: false,
+    };
+    const response = await requestAdmin(createAdminApp(), env, '/api/v1/admin/monitors', {
+      method: 'POST',
+      body,
+    });
+    expect(response.status).toBe(201);
+    const { monitor } = (await response.json()) as { monitor: { id: number } };
+    expect(monitor).toMatchObject({ ...body, id: expect.any(Number), is_active: true });
+    expect(
+      await env.DB.prepare('SELECT name, target, show_on_status_page FROM monitors WHERE id = ?')
+        .bind(monitor.id)
+        .first(),
+    ).toEqual({ name: body.name, target, show_on_status_page: 0 });
+  });
+
+  it('updates through the fence without authorizing later raw writes', async () => {
+    const env = createEnv(true);
+    const response = await requestAdmin(createAdminApp(), env, '/api/v1/admin/monitors/7', {
+      method: 'PATCH',
+      body: { name: 'Edited', timeout_ms: 5000 },
+    });
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      monitor: { id: 7, name: 'Edited', timeout_ms: 5000, target: 'example.com:443' },
+    });
+    await expect(
+      env.DB.prepare('UPDATE monitors SET name = ? WHERE id = ?').bind('obsolete', 7).raw(),
+    ).rejects.toThrow('obsolete writer');
+    expect(
+      await env.DB.prepare('SELECT name FROM monitors WHERE id = ?').bind(7).first('name'),
+    ).toBe('Edited');
+  });
+
   it('persists explicit assertion modes and reuses them for manual monitor tests', async () => {
     vi.useFakeTimers();
     const app = createAdminApp();
-    const monitorsById = new Map<number, StoredMonitorRow>();
-    const env = createEnv(monitorsById);
+    const env = createEnv();
 
     const createRes = await requestAdmin(app, env, '/api/v1/admin/monitors', {
       method: 'POST',
@@ -265,8 +211,7 @@ describe('admin monitor response assertion routes', () => {
 
   it('persists display URL and disabled redirect following for manual monitor tests', async () => {
     const app = createAdminApp();
-    const monitorsById = new Map<number, StoredMonitorRow>();
-    const env = createEnv(monitorsById);
+    const env = createEnv();
 
     const createRes = await requestAdmin(app, env, '/api/v1/admin/monitors', {
       method: 'POST',
@@ -324,7 +269,7 @@ describe('admin monitor response assertion routes', () => {
 
   it('rejects invalid regex patterns at API validation time', async () => {
     const app = createAdminApp();
-    const env = createEnv(new Map());
+    const env = createEnv();
 
     const res = await requestAdmin(app, env, '/api/v1/admin/monitors', {
       method: 'POST',
@@ -348,33 +293,7 @@ describe('admin monitor response assertion routes', () => {
 
   it('rejects new HTTP-only assertion mode fields for tcp monitors on create and patch', async () => {
     const app = createAdminApp();
-    const tcpMonitor: StoredMonitorRow = {
-      id: 7,
-      name: 'TCP Service',
-      type: 'tcp',
-      target: 'example.com:443',
-      display_url: null,
-      interval_sec: 60,
-      timeout_ms: 5000,
-      http_method: null,
-      http_headers_json: null,
-      http_body: null,
-      follow_redirects: 1,
-      expected_status_json: null,
-      forbidden_status_json: null,
-      response_keyword: null,
-      response_keyword_mode: null,
-      response_forbidden_keyword: null,
-      response_forbidden_keyword_mode: null,
-      group_name: null,
-      group_sort_order: 0,
-      sort_order: 0,
-      show_on_status_page: 1,
-      is_active: 1,
-      created_at: 1700000000,
-      updated_at: 1700000000,
-    };
-    const env = createEnv(new Map([[tcpMonitor.id, tcpMonitor]]));
+    const env = createEnv();
 
     const createRes = await requestAdmin(app, env, '/api/v1/admin/monitors', {
       method: 'POST',
@@ -394,7 +313,7 @@ describe('admin monitor response assertion routes', () => {
       },
     });
 
-    const patchRes = await requestAdmin(app, env, `/api/v1/admin/monitors/${tcpMonitor.id}`, {
+    const patchRes = await requestAdmin(app, env, '/api/v1/admin/monitors/7', {
       method: 'PATCH',
       body: {
         response_keyword: 'ready',
