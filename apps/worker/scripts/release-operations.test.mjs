@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { preparePackage, verifyReviewedPackage, readJson } from './release-package.mjs';
@@ -67,6 +67,8 @@ async function fixture(t, override = {}, options = {}) {
         '<div id="root"></div><script src="/entry.js"></script>',
       );
       await writeFile(join(directory, 'web/entry.js'), 'const compiled=true;');
+      for (const file of ['_worker.js', '_routes.json', '_headers'])
+        await copyFile(join(root, 'apps/web/public', file), join(directory, 'web', file));
     } else if (args.includes('--outdir'))
       await writeFile(
         join(directory, 'worker/worker-entry.js'),
@@ -125,6 +127,20 @@ test('all four configurations preserve migration/class history and scope their b
       assert.equal(cfg.services[0].service, target.worker);
       assert.equal(cfg.d1_databases[0].database_id, target.databaseId);
     }
+});
+test('only Pages packages include the Pages proxy and routing rules', async (t) => {
+  for (const hosting of ['single_worker', 'pages']) {
+    const f = await fixture(
+      t,
+      { RELEASE_HOSTING: hosting },
+      { live: { worker: null, pages: null } },
+    );
+    await verifyReviewedPackage(f.directory, f.plan, f.manifest, f.env);
+    for (const file of ['_worker.js', '_routes.json'])
+      assert.equal(Object.hasOwn(f.manifest.files, 'web/' + file), hosting === 'pages', file);
+    for (const file of ['_headers', 'index.html', 'entry.js'])
+      assert.ok(Object.hasOwn(f.manifest.files, 'web/' + file), file);
+  }
 });
 test('package includes both builds before mutation, hashes all files and rejects tampering', async (t) => {
   const f = await fixture(t);

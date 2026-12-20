@@ -138,6 +138,11 @@ export async function preparePackage({ root, directory, cloud, env, run = comman
     ['--filter', '@uptimer/web', 'exec', 'vite', 'build', '--outDir', join(directory, 'web')],
     { cwd: root, env: buildEnv },
   );
+  // Vite copies the Pages proxy and its routes from public/. Neither is a Worker asset.
+  if (target.hosting === 'single_worker') {
+    for (const file of ['_worker.js', '_routes.json'])
+      await rm(join(directory, 'web', file), { force: true });
+  }
   const buildConfig = join(directory, 'build.json');
   await writeJson(buildConfig, {
     ...cfg,
