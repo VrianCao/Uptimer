@@ -15,7 +15,6 @@ const LIST_ACTIVE_WEBHOOK_CHANNELS_SQL = `
   WHERE is_active = 1 AND type = 'webhook'
   ORDER BY id
 `;
-const ACTIVE_WEBHOOK_CHANNELS_CACHE_TTL_MS = 2 * 60_000;
 
 type ActiveWebhookChannelRow = {
   id: number;
@@ -62,11 +61,6 @@ export type CompletedNotificationMonitor = {
 };
 
 const listActiveWebhookChannelsStatementByDb = new WeakMap<D1Database, D1PreparedStatement>();
-const activeWebhookChannelsCacheByDb = new WeakMap<
-  D1Database,
-  { fetchedAtMs: number; channels: WebhookChannelWithMeta[] }
->();
-
 let webhookModulePromise: Promise<typeof import('../notify/webhook')> | null = null;
 
 async function getWebhookDispatchModule() {
@@ -75,14 +69,7 @@ async function getWebhookDispatchModule() {
 }
 
 async function listActiveWebhookChannels(db: D1Database): Promise<WebhookChannelWithMeta[]> {
-  const cachedResult = activeWebhookChannelsCacheByDb.get(db);
-  if (
-    cachedResult &&
-    Date.now() - cachedResult.fetchedAtMs < ACTIVE_WEBHOOK_CHANNELS_CACHE_TTL_MS
-  ) {
-    return cachedResult.channels;
-  }
-
+  // Reuse the prepared query, never an old audience after an admin narrows a channel.
   const cached = listActiveWebhookChannelsStatementByDb.get(db);
   const statement = cached ?? db.prepare(LIST_ACTIVE_WEBHOOK_CHANNELS_SQL);
   if (!cached) {
@@ -91,15 +78,12 @@ async function listActiveWebhookChannels(db: D1Database): Promise<WebhookChannel
 
   const { results } = await statement.all<ActiveWebhookChannelRow>();
 
-  const channels = (results ?? []).map((r) => ({
+  return (results ?? []).map((r) => ({
     id: r.id,
     name: r.name,
     config: parseDbJson(webhookChannelConfigSchema, r.config_json, { field: 'config_json' }),
     created_at: r.created_at,
   }));
-
-  activeWebhookChannelsCacheByDb.set(db, { fetchedAtMs: Date.now(), channels });
-  return channels;
 }
 
 export async function createNotifyContext(

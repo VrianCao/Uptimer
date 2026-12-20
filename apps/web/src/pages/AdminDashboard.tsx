@@ -2551,6 +2551,10 @@ export function AdminDashboard() {
           )}
           {(modal.type === 'create-channel' || modal.type === 'edit-channel') && (
             <NotificationChannelForm
+              monitors={monitorsQuery.data?.monitors.map((monitor) => ({
+                id: monitor.id,
+                name: formatMonitorDisplayName(monitor),
+              }))}
               channel={modal.type === 'edit-channel' ? modal.channel : undefined}
               onSubmit={(data) =>
                 modal.type === 'edit-channel'
