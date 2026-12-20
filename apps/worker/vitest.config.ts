@@ -10,12 +10,14 @@ export default defineConfig({
   test: {
     include: ['test/**/*.test.ts'],
     environment: 'node',
+    setupFiles: ['./test/helpers/workers-crypto.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'lcov', 'json-summary'],
       include: [
         'src/analytics/latency.ts',
         'src/analytics/uptime.ts',
+        'src/middleware/admin-token.ts',
         'src/middleware/auth.ts',
         'src/middleware/cache-public.ts',
         'src/middleware/errors.ts',

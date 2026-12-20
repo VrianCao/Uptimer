@@ -1,5 +1,6 @@
 import type { Env } from './env';
 import { getSiteCoordinator } from './coordinator-binding';
+import { hasValidAdminBearer } from './middleware/admin-token';
 import { AppError } from './middleware/errors';
 import type { Trace } from './observability/trace';
 
@@ -154,12 +155,6 @@ function methodNotAllowed(allowedMethods: string): Response {
   return res;
 }
 
-function readBearerToken(authHeader: string | null): string | null {
-  if (!authHeader) return null;
-  const match = authHeader.match(/^Bearer\s+(.+)$/i);
-  return match?.[1] ?? null;
-}
-
 function hasAuthorizationHeaderValue(req: Request): boolean {
   const value = req.headers.get('Authorization');
   return typeof value === 'string' && value.trim().length > 0;
@@ -171,9 +166,7 @@ function hasTraceTokenHeaderValue(req: Request): boolean {
 }
 
 function hasValidAdminToken(req: Request, env: Pick<Env, 'ADMIN_TOKEN'>): boolean {
-  const expected = env.ADMIN_TOKEN;
-  if (!expected) return false;
-  return readBearerToken(req.headers.get('authorization')) === expected;
+  return hasValidAdminBearer(req.headers.get('authorization'), env.ADMIN_TOKEN);
 }
 
 function appendAuthorizationVary(res: Response): Response {
