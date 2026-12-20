@@ -141,6 +141,12 @@ export const webhookSigningSchema = z.object({
   secret_ref: z.string().min(1),
 });
 
+export const notificationMonitorIdsSchema = z
+  .array(z.number().int().positive().safe())
+  .max(200)
+  .transform((ids) => [...new Set(ids)])
+  .optional();
+
 const notificationChannelTimeoutMsSchema = z.number().int().min(1).max(60000).optional();
 const notificationMessageTemplateSchema = z.string().min(1).max(10_000).optional();
 
@@ -185,6 +191,7 @@ export const customWebhookChannelConfigSchema = z
 
     // If omitted, the channel receives all events.
     enabled_events: z.array(notificationEventTypeSchema).min(1).optional(),
+    monitor_ids: notificationMonitorIdsSchema,
 
     signing: webhookSigningSchema.optional(),
   })
@@ -244,6 +251,7 @@ export const telegramChannelConfigSchema = z
 
     // If omitted, the channel receives all events.
     enabled_events: z.array(notificationEventTypeSchema).min(1).optional(),
+    monitor_ids: notificationMonitorIdsSchema,
 
     parse_mode: z.enum(['Markdown', 'MarkdownV2', 'HTML']).optional(),
     disable_notification: z.boolean().optional(),

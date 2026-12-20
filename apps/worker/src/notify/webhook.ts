@@ -7,6 +7,7 @@ import type {
 } from '@uptimer/db';
 
 import { claimNotificationDelivery, finalizeNotificationDelivery } from './dedupe';
+import { channelFilter } from './scope';
 import { decryptTelegramBotToken } from './telegram-token';
 import { defaultMessageForEvent, renderJsonTemplate, renderStringTemplate } from './template';
 
@@ -67,15 +68,6 @@ function readAdminToken(env: Record<string, unknown>): string | null {
 
 function isTelegramChannelConfig(config: WebhookChannelConfig): config is TelegramChannelConfig {
   return config.preset === 'telegram';
-}
-
-function shouldSendEvent(config: WebhookChannelConfig, eventType: string): boolean {
-  // Always allow test sends so users can validate channel config.
-  if (eventType === 'test.ping') return true;
-
-  const enabled = config.enabled_events;
-  if (!enabled || enabled.length === 0) return true;
-  return enabled.includes(eventType as never);
 }
 
 function coerceFlatParams(value: unknown): Record<string, string> {
@@ -441,18 +433,21 @@ async function dispatchTelegramPresetRequest(args: {
   }
 }
 
-export async function dispatchWebhookToChannel(args: {
+type DispatchArgs = {
   db: D1Database;
   env: Record<string, unknown>;
   channel: WebhookChannel;
   eventType: string;
   eventKey: string;
   payload: unknown;
-}): Promise<'sent' | 'skipped'> {
-  if (!shouldSendEvent(args.channel.config, args.eventType)) {
-    return 'skipped';
-  }
+};
 
+export async function dispatchWebhookToChannel(args: DispatchArgs): Promise<'sent' | 'skipped'> {
+  if (!channelFilter(args.eventType, args.payload)(args.channel)) return 'skipped';
+  return deliverToChannel(args);
+}
+
+async function deliverToChannel(args: DispatchArgs): Promise<'sent' | 'skipped'> {
   const now = Math.floor(Date.now() / 1000);
   const claimed = await claimNotificationDelivery(args.db, args.eventKey, args.channel.id, now);
   if (!claimed) {
@@ -519,28 +514,28 @@ export async function dispatchWebhookToChannels(args: {
   eventKey: string;
   payload: unknown;
 }): Promise<void> {
-  const channels = args.channels.filter((c) => shouldSendEvent(c.config, args.eventType));
+  const channels = args.channels.filter(channelFilter(args.eventType, args.payload));
   if (channels.length === 0) return;
 
   const limit = pLimit(WEBHOOK_CONCURRENCY);
   const settled = await Promise.allSettled(
     channels.map((channel) =>
       limit(() =>
-        dispatchWebhookToChannel({
+        deliverToChannel({
           db: args.db,
           env: args.env,
           channel,
           eventType: args.eventType,
           eventKey: args.eventKey,
           payload: args.payload,
-        }).catch((err) => Promise.reject({ channel, err })),
+        }),
       ),
     ),
   );
 
   const rejected = settled.filter((r) => r.status === 'rejected');
   if (rejected.length > 0) {
-    console.error(`notify: ${rejected.length}/${settled.length} webhooks failed`, rejected[0]);
+    console.error(`notify: ${rejected.length}/${settled.length} webhooks failed`);
   }
 }
 

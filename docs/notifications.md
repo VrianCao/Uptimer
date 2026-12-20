@@ -75,6 +75,12 @@ Webhook channel `config_json` fields (validated by Zod):
 | `enabled_events`   | No       | —       | Event whitelist array. Empty = all events. `test.ping` always passes.                  |
 | `signing`          | No       | —       | `{ enabled: boolean, secret_ref: string }` — HMAC-SHA256 signing                       |
 
+### Monitor scope
+
+Set `monitor_ids` on a channel to restrict delivery to up to 200 existing monitors. For example, `[3, 7]` matches either monitor. An incident or maintenance window must include at least one selected monitor. This filters the whole event and does not redact the payload. The event selection still applies. Test pings bypass both filters.
+
+New channels default to all monitors. Omitting the field on edit preserves the scope. Send `[]` to explicitly restore all monitors. Deleting a monitor leaves its ID selected until you remove it in the editor. If all selected monitors are gone, the channel stops matching live events.
+
 ## Payload Modes
 
 ### Mode 1: Default JSON (no template)

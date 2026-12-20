@@ -922,6 +922,12 @@ async function normalizeNotificationConfigForStorage(
   inputConfig: NotificationChannelInputConfig,
   existingConfig?: WebhookChannelConfig,
 ): Promise<WebhookChannelConfig> {
+  // Older clients may omit the scope on edit. Only an explicit [] clears it.
+  const scope = inputConfig.monitor_ids ?? existingConfig?.monitor_ids;
+  if (scope?.length) {
+    await ensureMonitorsExist(env.DB, scope);
+    inputConfig = { ...inputConfig, monitor_ids: scope };
+  }
   if (!isTelegramInputConfig(inputConfig)) {
     return inputConfig;
   }

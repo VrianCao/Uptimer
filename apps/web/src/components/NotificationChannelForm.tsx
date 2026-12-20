@@ -25,6 +25,7 @@ interface NotificationChannelFormProps {
   onCancel: () => void;
   isLoading?: boolean;
   error?: string | undefined;
+  monitors: Array<{ id: number; name: string }> | undefined;
 }
 
 const inputClass = INPUT_CLASS;
@@ -114,6 +115,7 @@ export function NotificationChannelForm({
   onCancel,
   isLoading,
   error,
+  monitors,
 }: NotificationChannelFormProps) {
   const { t } = useI18n();
   const initialConfig = channel?.config_json;
@@ -149,6 +151,9 @@ export function NotificationChannelForm({
 
   const [enabledEvents, setEnabledEvents] = useState<NotificationEventType[]>(
     initialConfig?.enabled_events ?? [],
+  );
+  const [selectedMonitorIds, setSelectedMonitorIds] = useState<number[]>(
+    initialConfig?.monitor_ids ?? [],
   );
 
   const [signingEnabled, setSigningEnabled] = useState<boolean>(
@@ -246,7 +251,12 @@ export function NotificationChannelForm({
   const telegramHasUsableToken = telegramUsesSecretRef
     ? telegramBotTokenSecretRef.trim().length > 0
     : telegramBotToken.trim().length > 0 || Boolean(channel && telegramHasStoredToken);
+  const monitorOptions = monitors ?? [];
+  const availableIds = new Set(monitorOptions.map((monitor) => monitor.id));
+  const missingIds = selectedMonitorIds.filter((id) => !availableIds.has(id));
   const canSubmit =
+    monitors !== undefined &&
+    missingIds.length === 0 &&
     headersParse.ok &&
     payloadTemplateParse.ok &&
     (preset !== 'telegram' || (telegramChatId.trim().length > 0 && telegramHasUsableToken));
@@ -254,6 +264,13 @@ export function NotificationChannelForm({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSubmit) return;
+
+    const submit = (config: WebhookChannelConfig) =>
+      onSubmit({
+        name,
+        type: 'webhook',
+        config_json: { ...config, monitor_ids: selectedMonitorIds },
+      });
 
     if (preset === 'telegram') {
       const config: TelegramChannelConfig = {
@@ -293,7 +310,7 @@ export function NotificationChannelForm({
         }
       }
 
-      onSubmit({ name, type: 'webhook', config_json: config });
+      submit(config);
       return;
     }
 
@@ -325,7 +342,7 @@ export function NotificationChannelForm({
       config.signing = { enabled: true, secret_ref: signingSecretRef };
     }
 
-    onSubmit({ name, type: 'webhook', config_json: config });
+    submit(config);
   };
 
   const toggleEnabledEvent = (ev: NotificationEventType) => {
@@ -784,6 +801,57 @@ export function NotificationChannelForm({
           )}
         </div>
       )}
+
+      <fieldset className="border-t border-slate-200 pt-4 dark:border-slate-700">
+        <legend className={labelClass}>{t('notification_form.monitor_scope')}</legend>
+        <div className={FIELD_HELP_CLASS}>{t('notification_form.monitor_scope_help')}</div>
+        {monitors &&
+          missingIds.map((id) => (
+            <label
+              key={id}
+              className="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-300"
+            >
+              <input
+                type="checkbox"
+                checked
+                onChange={() => setSelectedMonitorIds((prev) => prev.filter((item) => item !== id))}
+              />
+              {t('notification_form.monitor_scope_missing')} #{id}
+            </label>
+          ))}
+        {monitorOptions.length > 0 ? (
+          <div className="mt-2 max-h-44 space-y-2 overflow-y-auto rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+            {monitorOptions.map((monitor) => (
+              <label
+                key={monitor.id}
+                className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300"
+              >
+                <input
+                  type="checkbox"
+                  checked={selectedMonitorIds.includes(monitor.id)}
+                  disabled={
+                    selectedMonitorIds.length >= 200 && !selectedMonitorIds.includes(monitor.id)
+                  }
+                  onChange={() =>
+                    setSelectedMonitorIds((prev) =>
+                      prev.includes(monitor.id)
+                        ? prev.filter((id) => id !== monitor.id)
+                        : [...prev, monitor.id],
+                    )
+                  }
+                />
+                <span>{monitor.name}</span>
+              </label>
+            ))}
+          </div>
+        ) : (
+          <div className="mt-2 text-xs text-slate-400 dark:text-slate-500">
+            {monitors
+              ? t('notification_form.monitor_scope_empty')
+              : t('notification_form.monitor_scope_unavailable')}
+          </div>
+        )}
+      </fieldset>
 
       <div className="flex gap-3 pt-2">
         <Button type="button" variant="secondary" onClick={onCancel} className="flex-1">
