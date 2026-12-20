@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -60,7 +60,16 @@ export async function offlineBuild(root, profile, hosting) {
     }),
   };
   try {
-    await preparePackage({ root, directory: join(temp, 'package'), cloud, env });
+    const directory = join(temp, 'package');
+    await preparePackage({ root, directory, cloud, env });
+    // Wrangler dry runs skip the upload-time asset checks.
+    const web = await readdir(join(directory, 'web'));
+    for (const file of ['_worker.js', '_routes.json']) {
+      if (web.includes(file) !== (hosting === 'pages'))
+        throw Error(
+          `Expected ${hosting} package ${hosting === 'pages' ? 'with' : 'without'} ${file}`,
+        );
+    }
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
