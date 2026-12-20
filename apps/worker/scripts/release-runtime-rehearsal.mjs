@@ -13,7 +13,7 @@ import { expectedGuards } from './release-legacy.mjs';
 const require = createRequire(
   realpathSync(new URL('../node_modules/wrangler/package.json', import.meta.url)),
 );
-const { Miniflare, createFetchMock } = require('miniflare');
+const { Miniflare, Response: FixtureResponse } = require('miniflare');
 export async function rehearseRuntime(root, evidenceDirectory) {
   const summary = JSON.parse(await readFile(join(evidenceDirectory, 'summary.json'), 'utf8'));
   assert.equal(summary.cloudOperations, 0);
@@ -60,14 +60,24 @@ export async function rehearseRuntime(root, evidenceDirectory) {
     join(directory, 'entry.mjs'),
     `import handler from './worker-entry.js';\nexport * from './worker-entry.js';\nDate.now=()=>${clock}000;\nexport default handler;\n`,
   );
+  let sends = 0;
+  // A mock HTTP client can follow redirects itself. Return the response directly
+  // to workerd so the Worker's redirect policy is the only one under test.
+  const outboundService = (request) => {
+    if (request.method === 'GET' && request.url === 'https://example.com/')
+      return new FixtureResponse('synthetic OK');
+    if (request.method === 'POST' && request.url === 'https://api.wpush.cn/api/v1/send') {
+      sends++;
+      if (sends === 1)
+        return new FixtureResponse('redirect', {
+          status: 307,
+          headers: { location: 'https://example.com/ignored' },
+        });
+      return FixtureResponse.json({ code: 0 });
+    }
+    throw Error('Unexpected outbound request in offline fixture');
+  };
   const options = () => {
-    const mock = createFetchMock();
-    mock.disableNetConnect();
-    mock
-      .get('https://example.com')
-      .intercept({ path: '/', method: 'GET' })
-      .reply(200, 'synthetic OK')
-      .persist();
     return {
       name: 'app',
       modules: true,
@@ -83,7 +93,7 @@ export async function rehearseRuntime(root, evidenceDirectory) {
       durableObjectsPersist: join(directory, 'do'),
       d1Databases: { DB: target.databaseId },
       d1Persist: join(evidenceDirectory, 'state/v3/d1'),
-      fetchMock: mock,
+      outboundService,
     };
   };
   let mf = new Miniflare(options());
@@ -179,7 +189,41 @@ export async function rehearseRuntime(root, evidenceDirectory) {
       summary.samples + 30,
       'Same-minute recovery must not repeat probes',
     );
+    // Exercise real workerd fetch options against an offline provider. Separate channels
+    // keep the two test pings distinct even with the frozen fixture clock.
+    const worker = await mf.getWorker();
+    const channels = 'https://fixture.test/api/v1/admin/notification-channels';
+    const headers = {
+      Authorization: 'Bearer fixture-only-admin',
+      'Content-Type': 'application/json',
+    };
+    for (const status of [307, 200]) {
+      const created = await worker.fetch(channels, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name: 'WPush ' + status,
+          is_active: false,
+          config_json: { preset: 'wpush', api_key: 'fixture-only' },
+        }),
+      });
+      assert.equal(created.status, 201);
+      const { notification_channel: channel } = await created.json();
+      assert.equal(channel.config_json.api_key, undefined);
+      assert.equal(channel.config_json.api_key_encrypted, undefined);
+      const ping = await worker.fetch(channels + '/' + channel.id + '/test', {
+        method: 'POST',
+        headers,
+      });
+      assert.equal(ping.status, 200);
+      const { delivery } = await ping.json();
+      assert.equal(delivery.http_status, status);
+      assert.equal(delivery.status, status === 200 ? 'success' : 'failed');
+    }
+    assert.equal(sends, 2);
     const resultSummary = {
+      wpushMockedDelivery: true,
+      wpushRedirectRejected: true,
       observedAt: new Date().toISOString(),
       environment:
         'local workerd + D1 + SQLite DO; frozen fixture clock and mocked outbound HTTP, all external network denied',

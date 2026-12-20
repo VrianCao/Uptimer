@@ -13,54 +13,54 @@ import { createSqliteD1 } from './helpers/sqlite-d1';
 const custom = { preset: 'custom', url: 'https://example.com/notify' };
 const telegram = { preset: 'telegram', bot_token_secret_ref: 'TEST_BOT', chat_id: '1' };
 
+const wpush = { preset: 'wpush', api_key_secret_ref: 'UPTIMER_WPUSH_API_KEY' };
+const presets = [custom, telegram, wpush];
+
 describe('notification audience', () => {
-  it.each([custom, telegram])(
-    'retains and explicitly clears $preset scopes across edits',
-    async (preset) => {
-      const { db, sqlite } = createSqliteD1();
-      try {
-        sqlite.exec(
-          "INSERT INTO monitors(id,name,type,target) VALUES(1,'A','http','https://example.com'), (2,'B','http','https://example.org')",
+  it.each(presets)('retains and explicitly clears $preset scopes across edits', async (preset) => {
+    const { db, sqlite } = createSqliteD1();
+    try {
+      sqlite.exec(
+        "INSERT INTO monitors(id,name,type,target) VALUES(1,'A','http','https://example.com'), (2,'B','http','https://example.org')",
+      );
+      const env = { DB: db, ADMIN_TOKEN: 'fixture' } as Env;
+      const ctx = { waitUntil: vi.fn() } as unknown as ExecutionContext;
+      const app = new Hono<{ Bindings: Env }>().onError(handleError).route('/admin', adminRoutes);
+      const save = (method: string, monitor_ids?: number[]) =>
+        app.fetch(
+          new Request(
+            'https://fixture.example/admin/notification-channels' +
+              (method === 'PATCH' ? '/1' : ''),
+            {
+              method,
+              headers: { Authorization: 'Bearer fixture', 'Content-Type': 'application/json' },
+              body: JSON.stringify({ name: 'Test', config_json: { ...preset, monitor_ids } }),
+            },
+          ),
+          env,
+          ctx,
         );
-        const env = { DB: db, ADMIN_TOKEN: 'fixture' } as Env;
-        const ctx = { waitUntil: vi.fn() } as unknown as ExecutionContext;
-        const app = new Hono<{ Bindings: Env }>().onError(handleError).route('/admin', adminRoutes);
-        const save = (method: string, monitor_ids?: number[]) =>
-          app.fetch(
-            new Request(
-              'https://fixture.example/admin/notification-channels' +
-                (method === 'PATCH' ? '/1' : ''),
-              {
-                method,
-                headers: { Authorization: 'Bearer fixture', 'Content-Type': 'application/json' },
-                body: JSON.stringify({ name: 'Test', config_json: { ...preset, monitor_ids } }),
-              },
-            ),
-            env,
-            ctx,
-          );
-        const read = async () => (await createNotifyContext(env, ctx))!.channels[0]!.config;
-        expect((await save('POST', [99])).status).toBe(400);
-        expect((await save('POST', [1, 1])).status).toBe(201);
-        expect((await read()).monitor_ids).toEqual([1]);
-        expect((await save('PATCH')).status).toBe(200);
-        expect((await read()).monitor_ids).toEqual([1]);
-        expect((await save('PATCH', [2])).status).toBe(200);
-        expect((await read()).monitor_ids).toEqual([2]);
-        sqlite.prepare('DELETE FROM monitors WHERE id=?').run(2);
-        expect(
-          channelFilter('monitor.down', { monitor: { id: 1 } })({ config: await read() }),
-        ).toBe(false);
-        expect((await save('PATCH', [2])).status).toBe(400);
-        expect((await save('PATCH', [])).status).toBe(200);
-        expect(
-          channelFilter('monitor.down', { monitor: { id: 1 } })({ config: await read() }),
-        ).toBe(true);
-      } finally {
-        sqlite.close();
-      }
-    },
-  );
+      const read = async () => (await createNotifyContext(env, ctx))!.channels[0]!.config;
+      expect((await save('POST', [99])).status).toBe(400);
+      expect((await save('POST', [1, 1])).status).toBe(201);
+      expect((await read()).monitor_ids).toEqual([1]);
+      expect((await save('PATCH')).status).toBe(200);
+      expect((await read()).monitor_ids).toEqual([1]);
+      expect((await save('PATCH', [2])).status).toBe(200);
+      expect((await read()).monitor_ids).toEqual([2]);
+      sqlite.prepare('DELETE FROM monitors WHERE id=?').run(2);
+      expect(channelFilter('monitor.down', { monitor: { id: 1 } })({ config: await read() })).toBe(
+        false,
+      );
+      expect((await save('PATCH', [2])).status).toBe(400);
+      expect((await save('PATCH', [])).status).toBe(200);
+      expect(channelFilter('monitor.down', { monitor: { id: 1 } })({ config: await read() })).toBe(
+        true,
+      );
+    } finally {
+      sqlite.close();
+    }
+  });
 
   it('claims a delivery only for matching channels and never twice', async () => {
     const { db, sqlite } = createSqliteD1();
@@ -145,7 +145,7 @@ describe('notification audience', () => {
       const ids = kind === 'monitor' ? [rand(20) + 1] : list();
       const payload = { [kind]: kind === 'monitor' ? { id: ids[0] } : { monitor_ids: ids } };
       const config = webhookChannelConfigSchema.parse({
-        ...(i % 2 ? custom : telegram),
+        ...presets[i % presets.length],
         monitor_ids: scope,
       });
       expect(channelFilter(event, payload)({ config })).toBe(

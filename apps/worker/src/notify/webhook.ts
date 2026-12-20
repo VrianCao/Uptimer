@@ -9,6 +9,7 @@ import type {
 import { claimNotificationDelivery, finalizeNotificationDelivery } from './dedupe';
 import { channelFilter } from './scope';
 import { decryptTelegramBotToken } from './telegram-token';
+import { sendWpush } from './wpush';
 import { defaultMessageForEvent, renderJsonTemplate, renderStringTemplate } from './template';
 
 export type WebhookChannel = {
@@ -355,7 +356,11 @@ async function dispatchTelegramPresetRequest(args: {
       };
     }
   } else if (config.bot_token_secret_ref) {
-    token = readEnvSecret(args.env, config.bot_token_secret_ref);
+    const ref = config.bot_token_secret_ref;
+    if (ref === 'ADMIN_TOKEN' || ref.startsWith('UPTIMER_WPUSH_API_KEY')) {
+      return { status: 'failed', httpStatus: null, error: 'Invalid Telegram secret reference' };
+    }
+    token = readEnvSecret(args.env, ref);
   }
 
   if (!token) {
@@ -458,25 +463,37 @@ async function deliverToChannel(args: DispatchArgs): Promise<'sent' | 'skipped'>
 
   let outcome: WebhookDispatchResult;
   try {
-    outcome = isTelegramChannelConfig(config)
-      ? await dispatchTelegramPresetRequest({
-          env: args.env,
-          channel: { ...args.channel, config },
-          eventType: args.eventType,
-          eventKey: args.eventKey,
-          payload: args.payload,
-          now,
-        })
-      : await dispatchCustomWebhookRequest({
-          env: args.env,
-          channel: { ...args.channel, config },
-          eventType: args.eventType,
-          eventKey: args.eventKey,
-          payload: args.payload,
-          now,
-        });
+    const context = {
+      env: args.env,
+      eventType: args.eventType,
+      eventKey: args.eventKey,
+      payload: args.payload,
+      now,
+    };
+    if (config.preset === 'wpush') {
+      outcome = await sendWpush(
+        args.env,
+        config,
+        buildTemplateContext({ ...context, channel: args.channel }),
+        args.eventType,
+      );
+    } else if (isTelegramChannelConfig(config)) {
+      outcome = await dispatchTelegramPresetRequest({
+        ...context,
+        channel: { ...args.channel, config },
+      });
+    } else {
+      outcome = await dispatchCustomWebhookRequest({
+        ...context,
+        channel: { ...args.channel, config },
+      });
+    }
   } catch (err) {
-    outcome = { status: 'failed', httpStatus: null, error: toErrorMessage(err) };
+    outcome = {
+      status: 'failed',
+      httpStatus: null,
+      error: config.preset === 'wpush' ? 'WPush delivery failed' : toErrorMessage(err),
+    };
   }
 
   await finalizeNotificationDelivery(args.db, args.eventKey, args.channel.id, outcome);
