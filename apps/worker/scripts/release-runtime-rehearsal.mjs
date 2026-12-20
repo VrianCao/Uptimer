@@ -221,7 +221,43 @@ export async function rehearseRuntime(root, evidenceDirectory) {
       assert.equal(delivery.status, status === 200 ? 'success' : 'failed');
     }
     assert.equal(sends, 2);
+    // Exercise Drizzle RETURNING against the deployed upgrade triggers in workerd.
+    const monitors = 'https://fixture.test/api/v1/admin/monitors';
+    const created = await worker.fetch(monitors, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        name: 'Guarded TCP',
+        type: 'tcp',
+        target: 'example.com:22',
+        is_active: false,
+        show_on_status_page: false,
+      }),
+    });
+    assert.equal(created.status, 201);
+    const { monitor } = await created.json();
+    assert.equal(monitor.is_active, false);
+    const edited = await worker.fetch(monitors + '/' + monitor.id, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ name: 'Edited TCP' }),
+    });
+    assert.equal(edited.status, 200);
+    assert.equal((await edited.json()).monitor.name, 'Edited TCP');
+    const currentDb = await mf.getD1Database('DB');
+    assert.equal(
+      await currentDb
+        .prepare('SELECT name FROM monitors WHERE id = ?')
+        .bind(monitor.id)
+        .first('name'),
+      'Edited TCP',
+    );
+    await assert.rejects(
+      currentDb.prepare('UPDATE monitors SET name = ? WHERE id = ?').bind('old', monitor.id).run(),
+      /obsolete writer/,
+    );
     const resultSummary = {
+      guardedMonitorWrites: true,
       wpushMockedDelivery: true,
       wpushRedirectRejected: true,
       observedAt: new Date().toISOString(),
