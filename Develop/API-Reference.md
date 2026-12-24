@@ -752,19 +752,17 @@ Drizzle ORM：
   - https://orm.drizzle.team/docs/update
   - https://orm.drizzle.team/docs/delete
 
-### Optional Cloudflare Access monitor credentials
+### Optional Cloudflare Access monitor authentication
 
-HTTP monitor header values may be literal strings or explicit references to two dedicated Worker Secrets: `CLOUDFLARE_CLIENT_ID` and `CLOUDFLARE_CLIENT_SECRET`. The deployment owner configures both secrets and a separate `UPTIMER_MONITOR_HEADER_TARGETS` Worker Secret containing a JSON array of exact canonical HTTPS readiness URLs. Only authorized endpoints should be included; use a narrowly scoped service token. The allowlist and credentials are not set through the monitor API. Store the allowlist as a Worker Secret so managed deployment updates preserve it.
+An HTTP monitor can opt in to native Cloudflare Access service-token authentication using the **Use Cloudflare Access service token** checkbox. The API stores only `http_auth_mode: "cloudflare_access"` (default: `"none"`); HTTP header JSON remains unchanged. The monitor-list response includes only a boolean `cloudflare_access_available` capability. Credentials and trusted scopes are not exposed by the monitor API.
 
-References are disabled unless all three deployment settings are configured. The HTTP headers JSON can contain reference objects:
+The deployment owner configures dedicated Worker Secrets `CLOUDFLARE_CLIENT_ID` and `CLOUDFLARE_CLIENT_SECRET` with narrowly scoped credentials. The deployment owner must explicitly trust either:
 
-```json
-{
-  "CF-Access-Client-Id": { "secret_ref": "CLOUDFLARE_CLIENT_ID" },
-  "CF-Access-Client-Secret": { "secret_ref": "CLOUDFLARE_CLIENT_SECRET" }
-}
-```
+- `CLOUDFLARE_ACCESS_TRUSTED_ZONE`: one canonical registrable DNS zone which is entirely under the operator's control. Public registry suffixes, shared/private suffixes, IP addresses, special-use domains and wildcards are rejected. Do not select a zone that contains untrusted or delegated subdomains; use exact origins instead.
+- `CLOUDFLARE_ACCESS_TRUSTED_ORIGINS`: a JSON array of exact HTTPS origins (no path or trailing slash), for a narrower scope. Each trusted origin can be reused for different readiness paths.
 
-Use the exact URL as normalized by the URL parser (including any trailing slash). Only read-only GET/HEAD checks with no body and redirects disabled may use these references. Both references are required; additional headers are restricted to Accept and User-Agent. A missing or mismatched reference results in a configuration error and no network request. Transport exceptions for authenticated checks are redacted.
+These deployment settings are independent of monitor configuration and can be stored as Worker Secrets to preserve them through managed releases. No per-monitor URL changes to the deployment are required within the selected boundary. Only trusted HTTPS destinations using the default port are permitted. Only GET/HEAD, no request body and redirects disabled; additional headers are limited to Accept and User-Agent. Missing configuration or an out-of-scope destination fails closed without a network request.
 
-The default HTTP transport is unchanged. References are stored and returned as references; resolved credentials are never persisted or returned. The deployment owner must ensure these dedicated Worker Secrets are retained during upgrades. This does not change status-page visibility or notification metadata: use the existing hidden-monitor option and dashboard access controls for private services.
+A pinned Public Suffix List implementation (`tldts`, including private suffixes) is used rather than attempting to infer ownership from DNS labels alone. The deployment operator is still responsible for verifying ownership of the selected zone and using a dedicated least-privilege service token. This dependency introduces no new service or network lookup.
+
+Existing monitors continue using the ordinary HTTP transport without credentials. Resolved secrets never enter monitor records, API responses, exports, or transport-error logs produced by Uptimer. Visibility is unchanged; use the existing hidden-monitor option and dashboard access controls for private services. If reverting to an older worker version, pause Access-enabled monitors first so the older runtime does not perform unauthenticated checks.

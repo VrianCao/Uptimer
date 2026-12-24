@@ -128,41 +128,49 @@ describe('admin monitor response assertion routes', () => {
     ).toBe('Edited');
   });
 
-  it('keeps credential references in D1 and admin responses while resolving a scoped manual check', async () => {
+  it('persists only opt-in auth mode and resolves an authenticated manual check', async () => {
     const app = createAdminApp();
     const env = createEnv();
-    const target = 'https://example.com/readiness';
-    env.UPTIMER_MONITOR_HEADER_TARGETS = JSON.stringify([target]);
+    const target = 'https://api.synthetic-monitor-fixture.com/readiness';
+    env.CLOUDFLARE_ACCESS_TRUSTED_ZONE = 'synthetic-monitor-fixture.com';
     env.CLOUDFLARE_CLIENT_ID = 'synthetic-id';
     env.CLOUDFLARE_CLIENT_SECRET = 'synthetic-secret';
-    const refs = {
-      'CF-Access-Client-Id': { secret_ref: 'CLOUDFLARE_CLIENT_ID' },
-      'CF-Access-Client-Secret': { secret_ref: 'CLOUDFLARE_CLIENT_SECRET' },
-    };
     const response = await requestAdmin(app, env, '/api/v1/admin/monitors', {
       method: 'POST',
       body: {
         name: 'Protected readiness',
         type: 'http',
         target,
-        http_headers_json: refs,
+        http_auth_mode: 'cloudflare_access',
         follow_redirects: false,
         show_on_status_page: false,
       },
     });
     expect(response.status).toBe(201);
     const payload = (await response.json()) as {
-      monitor: { id: number; http_headers_json: unknown };
+      monitor: { id: number; http_auth_mode: string; http_headers_json: unknown };
     };
-    expect(payload.monitor.http_headers_json).toEqual(refs);
+    expect(payload.monitor.http_auth_mode).toBe('cloudflare_access');
+    expect(payload.monitor.http_headers_json).toBeNull();
     expect(JSON.stringify(payload)).not.toContain('synthetic-secret');
     const id = payload.monitor.id;
     expect(
-      await env.DB.prepare('SELECT http_headers_json FROM monitors WHERE id=?')
+      await env.DB.prepare('SELECT http_auth_mode,http_headers_json FROM monitors WHERE id=?')
         .bind(id)
-        .first('http_headers_json'),
-    ).toBe(JSON.stringify(refs));
-
+        .first(),
+    ).toEqual({ http_auth_mode: 'cloudflare_access', http_headers_json: null });
+    const listing = await requestAdmin(app, env, '/api/v1/admin/monitors');
+    const listed = await listing.json();
+    expect(listed).toMatchObject({ cloudflare_access_available: true });
+    expect(JSON.stringify(listed)).not.toContain('synthetic-secret');
+    expect(
+      (
+        await requestAdmin(app, env, '/api/v1/admin/monitors/' + id, {
+          method: 'PATCH',
+          body: { target: 'https://outside.example.org/' },
+        })
+      ).status,
+    ).toBe(400);
     const network = vi.fn(async (_url: string, init?: RequestInit) => {
       expect(init?.redirect).toBe('manual');
       expect(new Headers(init?.headers).get('cf-access-client-secret')).toBe('synthetic-secret');

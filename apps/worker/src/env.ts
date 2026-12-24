@@ -3,7 +3,8 @@ export interface Env extends Pick<WorkerBindings, 'DB'> {
   // Optional Access credentials, scoped by deployment configuration.
   CLOUDFLARE_CLIENT_ID?: string;
   CLOUDFLARE_CLIENT_SECRET?: string;
-  UPTIMER_MONITOR_HEADER_TARGETS?: string;
+  CLOUDFLARE_ACCESS_TRUSTED_ZONE?: string;
+  CLOUDFLARE_ACCESS_TRUSTED_ORIGINS?: string;
   UPTIMER_D1_LEGACY_FENCE?: string;
   UPTIMER_MAINTENANCE?: string;
   ASSETS?: Fetcher;

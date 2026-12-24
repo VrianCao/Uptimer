@@ -959,6 +959,7 @@ export type DueMonitorRow = {
   created_at: number;
   timeout_ms: number;
   http_method: string | null;
+  http_auth_mode?: 'none' | 'cloudflare_access' | null;
   http_headers_json: string | null;
   http_body: string | null;
   follow_redirects: number | boolean | null;
@@ -1037,6 +1038,7 @@ const LIST_DUE_MONITORS_SQL = `
     m.created_at,
     m.timeout_ms,
     m.http_method,
+    m.http_auth_mode,
     m.http_headers_json,
     m.http_body,
     m.follow_redirects,
@@ -1218,6 +1220,7 @@ export async function listMonitorRowsByIds(
         m.created_at,
         m.timeout_ms,
         m.http_method,
+    m.http_auth_mode,
         m.http_headers_json,
         m.http_body,
         m.follow_redirects,
@@ -1842,10 +1845,8 @@ async function runDueMonitor(
           timeoutMs: row.timeout_ms,
           method: httpMethod,
           headers: httpHeaders,
-          ...(headerSecrets &&
-          httpHeaders &&
-          Object.values(httpHeaders).some((value) => typeof value !== 'string')
-            ? { headerSecrets }
+          ...(row.http_auth_mode === 'cloudflare_access'
+            ? { authMode: row.http_auth_mode, headerSecrets }
             : {}),
           body: row.http_body,
           followRedirects: toBooleanDefaultTrue(row.follow_redirects),

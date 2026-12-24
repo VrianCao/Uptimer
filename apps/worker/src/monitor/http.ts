@@ -17,6 +17,7 @@ export type HttpCheckConfig = {
   timeoutMs: number;
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD';
   headers: HttpHeadersJson | null;
+  authMode?: 'none' | 'cloudflare_access';
   headerSecrets?: MonitorHeaderSecrets | undefined;
   body: string | null;
   followRedirects: boolean;

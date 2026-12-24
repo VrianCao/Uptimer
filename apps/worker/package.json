@@ -22,10 +22,11 @@
   },
   "dependencies": {
     "@uptimer/db": "workspace:*",
+    "@uptimer/shared": "workspace:*",
     "hono": "^4.0.0",
     "p-limit": "^6.0.0",
-    "zod": "^3.0.0",
-    "@uptimer/shared": "workspace:*"
+    "tldts": "7.6.10",
+    "zod": "^3.0.0"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.0.0",

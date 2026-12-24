@@ -31,6 +31,10 @@ export const monitors = sqliteTable(
     timeoutMs: integer('timeout_ms').notNull().default(10000),
 
     httpMethod: text('http_method'),
+    httpAuthMode: text('http_auth_mode')
+      .$type<'none' | 'cloudflare_access'>()
+      .notNull()
+      .default('none'),
     httpHeadersJson: text('http_headers_json'),
     httpBody: text('http_body'),
     followRedirects: integer('follow_redirects', { mode: 'boolean' }).notNull().default(true),

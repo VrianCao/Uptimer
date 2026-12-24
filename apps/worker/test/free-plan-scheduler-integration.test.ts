@@ -55,17 +55,15 @@ describe('Free Plan scheduled resource envelope', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
-  it('provides the dedicated Access configuration to an authenticated monitor in a scheduled batch', async () => {
+  it('provides opt-in Access mode to the scheduled Worker path without persisting credentials', async () => {
     const f = cohortFixture();
-    const target = 'https://example.com/readiness';
-    const refs = {
-      'CF-Access-Client-Id': { secret_ref: 'CLOUDFLARE_CLIENT_ID' },
-      'CF-Access-Client-Secret': { secret_ref: 'CLOUDFLARE_CLIENT_SECRET' },
-    };
+    const target = 'https://api.synthetic-monitor-fixture.com/readiness';
     f.sqlite
-      .prepare('UPDATE monitors SET target=?, http_headers_json=?, follow_redirects=0 WHERE id=1')
-      .run(target, JSON.stringify(refs));
-    f.env.UPTIMER_MONITOR_HEADER_TARGETS = JSON.stringify([target]);
+      .prepare(
+        "UPDATE monitors SET target=?,http_auth_mode='cloudflare_access',follow_redirects=0 WHERE id=1",
+      )
+      .run(target);
+    f.env.CLOUDFLARE_ACCESS_TRUSTED_ZONE = 'synthetic-monitor-fixture.com';
     f.env.CLOUDFLARE_CLIENT_ID = 'synthetic-id';
     f.env.CLOUDFLARE_CLIENT_SECRET = 'synthetic-secret';
     const mock = vi.mocked(runHttpCheck).mockReset().mockResolvedValue({
@@ -82,17 +80,19 @@ describe('Free Plan scheduled resource envelope', () => {
         expect.objectContaining({
           url: target,
           followRedirects: false,
-          headers: refs,
+          authMode: 'cloudflare_access',
+          headers: null,
           headerSecrets: {
-            targets: JSON.stringify([target]),
+            trustedZone: 'synthetic-monitor-fixture.com',
+            trustedOrigins: undefined,
             clientId: 'synthetic-id',
             clientSecret: 'synthetic-secret',
           },
         }),
       );
-      expect(f.sqlite.prepare('SELECT http_headers_json FROM monitors WHERE id=1').get()).toEqual({
-        http_headers_json: JSON.stringify(refs),
-      });
+      expect(
+        f.sqlite.prepare('SELECT http_auth_mode,http_headers_json FROM monitors WHERE id=1').get(),
+      ).toEqual({ http_auth_mode: 'cloudflare_access', http_headers_json: null });
       expect(await response.text()).not.toContain('synthetic-secret');
     } finally {
       f.sqlite.close();

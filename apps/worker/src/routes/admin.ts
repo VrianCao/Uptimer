@@ -1,4 +1,8 @@
-import { monitorHeaderSecrets } from '../monitor/header-secrets';
+import {
+  monitorHeaderSecrets,
+  cloudflareAccessAvailable,
+  validCloudflareAccessMonitor,
+} from '../monitor/header-secrets';
 import { queuePublicHomepageSnapshotRefresh } from '../public/queue-refresh';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -245,6 +249,7 @@ function monitorRowToApi(
     interval_sec: row.intervalSec,
     timeout_ms: row.timeoutMs,
     http_method: row.httpMethod,
+    http_auth_mode: row.httpAuthMode ?? 'none',
     http_headers_json: parseDbJsonNullable(httpHeadersJsonSchema, row.httpHeadersJson, {
       field: 'http_headers_json',
     }),
@@ -337,6 +342,7 @@ adminRoutes.get('/monitors', async (c) => {
   const rows = (results ?? []).slice(0, limit);
   const last = rows.at(-1);
   return c.json({
+    cloudflare_access_available: cloudflareAccessAvailable(monitorHeaderSecrets(c.env)),
     monitors: rows.map((row) =>
       monitorRowToApi(
         {
@@ -459,6 +465,24 @@ adminRoutes.post('/monitors', async (c) => {
     throw new AppError(400, 'INVALID_ARGUMENT', 'Invalid JSON body');
   });
   const input = createMonitorInputSchema.parse(rawBody);
+  if (
+    input.http_auth_mode === 'cloudflare_access' &&
+    !validCloudflareAccessMonitor({
+      authMode: input.http_auth_mode,
+      url: input.target,
+      method: input.http_method ?? 'GET',
+      body: input.http_body ?? null,
+      followRedirects: input.follow_redirects ?? true,
+      headers: input.http_headers_json ?? null,
+      headerSecrets: monitorHeaderSecrets(c.env),
+    })
+  ) {
+    throw new AppError(
+      400,
+      'INVALID_ARGUMENT',
+      'Invalid or unavailable Cloudflare Access monitor configuration',
+    );
+  }
 
   const db = getDb(c.env);
   const now = Math.floor(Date.now() / 1000);
@@ -479,6 +503,7 @@ adminRoutes.post('/monitors', async (c) => {
       timeoutMs: input.timeout_ms ?? 10000,
 
       httpMethod: input.type === 'http' ? (input.http_method ?? null) : null,
+      httpAuthMode: input.type === 'http' ? (input.http_auth_mode ?? 'none') : 'none',
       httpHeadersJson:
         input.type === 'http'
           ? serializeDbJsonNullable(httpHeadersJsonSchema, input.http_headers_json ?? null, {
@@ -573,6 +598,7 @@ adminRoutes.patch('/monitors/:id', async (c) => {
   if (existing.type === 'tcp') {
     const httpFields = [
       'http_method',
+      'http_auth_mode',
       'http_headers_json',
       'http_body',
       'follow_redirects',
@@ -629,6 +655,30 @@ adminRoutes.patch('/monitors/:id', async (c) => {
     responseForbiddenKeywordMode: nextResponseForbiddenKeywordMode,
   });
 
+  if (
+    (input.http_auth_mode ?? existing.httpAuthMode) === 'cloudflare_access' &&
+    !validCloudflareAccessMonitor({
+      authMode: 'cloudflare_access',
+      url: input.target ?? existing.target,
+      method: input.http_method ?? existing.httpMethod ?? 'GET',
+      body: input.http_body !== undefined ? input.http_body : existing.httpBody,
+      followRedirects: input.follow_redirects ?? existing.followRedirects,
+      headers:
+        input.http_headers_json !== undefined
+          ? input.http_headers_json
+          : parseDbJsonNullable(httpHeadersJsonSchema, existing.httpHeadersJson, {
+              field: 'http_headers_json',
+            }),
+      headerSecrets: monitorHeaderSecrets(c.env),
+    })
+  ) {
+    throw new AppError(
+      400,
+      'INVALID_ARGUMENT',
+      'Invalid or unavailable Cloudflare Access monitor configuration',
+    );
+  }
+
   // As on create, keep RETURNING inside the guarded D1 batch.
   const update = db
     .update(monitors)
@@ -639,6 +689,7 @@ adminRoutes.patch('/monitors/:id', async (c) => {
       intervalSec: input.interval_sec ?? existing.intervalSec,
       timeoutMs: input.timeout_ms ?? existing.timeoutMs,
       httpMethod: input.http_method !== undefined ? input.http_method : existing.httpMethod,
+      httpAuthMode: input.http_auth_mode ?? existing.httpAuthMode,
       httpHeadersJson:
         input.http_headers_json !== undefined
           ? serializeDbJsonNullable(httpHeadersJsonSchema, input.http_headers_json, {
@@ -766,6 +817,7 @@ adminRoutes.post('/monitors/:id/test', async (c) => {
       headers: parseDbJsonNullable(httpHeadersJsonSchema, monitor.httpHeadersJson, {
         field: 'http_headers_json',
       }),
+      authMode: monitor.httpAuthMode ?? 'none',
       headerSecrets: monitorHeaderSecrets(c.env),
       body: monitor.httpBody,
       followRedirects: monitor.followRedirects,

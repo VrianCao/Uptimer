@@ -340,10 +340,12 @@ const en = {
   'monitor_form.follow_redirects': 'Follow redirects',
   'monitor_form.follow_redirects_help':
     'When off, the check stops at the first 3xx response. Add that status code below if it should count as up.',
+  'monitor_form.cloudflare_access': 'Use Cloudflare Access service token',
+  'monitor_form.cloudflare_access_help':
+    'Only trusted HTTPS destinations, GET/HEAD, no body or redirects; custom headers restricted to Accept and User-Agent. Credentials are managed in the Worker.',
   'monitor_form.headers_optional': 'Headers (JSON, optional)',
   'monitor_form.headers_placeholder': '{"Authorization":"Bearer ..."}',
-  'monitor_form.headers_help':
-    'Set Content-Type for request bodies. Access credential references require deployment configuration and disabled redirects.',
+  'monitor_form.headers_help': 'Tip: set Content-Type here if you use a request body.',
   'monitor_form.expected_status_optional': 'Expected Status Codes (optional)',
   'monitor_form.expected_status_placeholder': '200, 204, 301-399',
   'monitor_form.expected_status_help':
@@ -367,9 +369,8 @@ const en = {
   'monitor_form.clear_help': 'Clearing a field will reset it to default behavior.',
   'monitor_form.error_headers_invalid_json':
     'Headers must be valid JSON (e.g. {"Authorization":"Bearer ..."})',
-  'monitor_form.error_headers_must_object': 'Headers must be a JSON object',
-  'monitor_form.error_header_value_string':
-    'Header "{key}" must be a string or an approved secret reference',
+  'monitor_form.error_headers_must_object': 'Headers must be a JSON object of string values',
+  'monitor_form.error_header_value_string': 'Header "{key}" must be a string',
   'monitor_form.error_status_rules_empty': 'Status codes cannot be empty',
   'monitor_form.error_status_rule_empty': 'Status code entry cannot be empty',
   'monitor_form.error_status_rule_invalid':
@@ -473,8 +474,7 @@ const en = {
   'notification_form.error_headers_invalid_json': 'Headers JSON must be valid JSON',
   'notification_form.error_headers_must_object':
     'Headers JSON must be an object (e.g. {"Authorization":"Bearer ..."})',
-  'notification_form.error_header_value_string':
-    'Header "{key}" must be a string or an approved secret reference',
+  'notification_form.error_header_value_string': 'Header "{key}" must be a string',
   'notification_form.error_payload_template_invalid_json': 'Payload template must be valid JSON',
 
   'admin_analytics.analytics_title': 'Analytics',
@@ -836,10 +836,12 @@ const zhCn: LocaleMessages = {
   'monitor_form.follow_redirects': '跟随跳转',
   'monitor_form.follow_redirects_help':
     '关闭后，探测会停在第一个 3xx 响应；如需视为成功，请在下方期望状态码中加入对应 3xx。',
+  'monitor_form.cloudflare_access': '使用 Cloudflare Access 服务令牌',
+  'monitor_form.cloudflare_access_help':
+    '仅允许受信任的 HTTPS 目标、GET/HEAD，无请求体且禁用重定向；自定义头仅限 Accept 和 User-Agent。凭据在 Worker 中管理。',
   'monitor_form.headers_optional': '请求头（JSON，可选）',
   'monitor_form.headers_placeholder': '{"Authorization":"Bearer ..."}',
-  'monitor_form.headers_help':
-    '发送请求体时请设置 Content-Type。Access 密钥引用需要部署配置并禁用重定向。',
+  'monitor_form.headers_help': '提示：如果要发送请求体，请在此设置 Content-Type。',
   'monitor_form.expected_status_optional': '期望状态码（可选）',
   'monitor_form.expected_status_placeholder': '200, 204, 301-399',
   'monitor_form.expected_status_help': '留空时默认接受 2xx。支持精确码与区间（如 200-299）。',
@@ -861,8 +863,8 @@ const zhCn: LocaleMessages = {
   'monitor_form.clear_help': '清空字段会恢复默认行为。',
   'monitor_form.error_headers_invalid_json':
     '请求头必须是合法 JSON（例如 {"Authorization":"Bearer ..."}）',
-  'monitor_form.error_headers_must_object': '请求头必须是 JSON 对象',
-  'monitor_form.error_header_value_string': '请求头 "{key}" 的值必须是字符串或已批准的密钥引用',
+  'monitor_form.error_headers_must_object': '请求头必须是字符串值的 JSON 对象',
+  'monitor_form.error_header_value_string': '请求头 "{key}" 的值必须是字符串',
   'monitor_form.error_status_rules_empty': '状态码不能为空',
   'monitor_form.error_status_rule_empty': '状态码条目不能为空',
   'monitor_form.error_status_rule_invalid':
@@ -960,8 +962,7 @@ const zhCn: LocaleMessages = {
   'notification_form.error_headers_invalid_json': '请求头 JSON 格式无效',
   'notification_form.error_headers_must_object':
     '请求头 JSON 必须是对象（例如 {"Authorization":"Bearer ..."}）',
-  'notification_form.error_header_value_string':
-    '请求头 "{key}" 的值必须是字符串或已批准的密钥引用',
+  'notification_form.error_header_value_string': '请求头 "{key}" 的值必须是字符串',
   'notification_form.error_payload_template_invalid_json': '负载模板必须是合法 JSON',
 
   'admin_analytics.analytics_title': '分析',
@@ -1321,10 +1322,12 @@ const zhTw: LocaleMessages = {
   'monitor_form.follow_redirects': '允許自動重新導向',
   'monitor_form.follow_redirects_help':
     '關閉後，檢查會在遇到首個 3xx 回應時停止；若需將其視為成功，請在下方預期狀態碼中加入對應的 3xx。',
+  'monitor_form.cloudflare_access': '使用 Cloudflare Access 服務權杖',
+  'monitor_form.cloudflare_access_help':
+    '僅允許受信任的 HTTPS 目標、GET/HEAD，無請求 Body 且停用重新導向；自訂標頭僅限 Accept 和 User-Agent。憑據在 Worker 中管理。',
   'monitor_form.headers_optional': '請求標頭（JSON，選填）',
   'monitor_form.headers_placeholder': '{"Authorization":"Bearer ..."}',
-  'monitor_form.headers_help':
-    '傳送請求 Body 時請設定 Content-Type。Access 密鑰引用需要部署設定並停用重新導向。',
+  'monitor_form.headers_help': '提示：若要發送請求 Body，請在此設定 Content-Type。',
   'monitor_form.expected_status_optional': '預期狀態碼（選填）',
   'monitor_form.expected_status_placeholder': '200, 204, 301-399',
   'monitor_form.expected_status_help': '留空時預設接受 2xx。支援精確碼與區間（如 200-299）。',
@@ -1347,8 +1350,8 @@ const zhTw: LocaleMessages = {
   'monitor_form.clear_help': '清空欄位將還原為預設行為。',
   'monitor_form.error_headers_invalid_json':
     '請求標頭必須是合法的 JSON（例如 {"Authorization":"Bearer ..."}）',
-  'monitor_form.error_headers_must_object': '請求標頭必須為 JSON 物件',
-  'monitor_form.error_header_value_string': '請求標頭 "{key}" 的值必須為字串或已核准的密鑰引用',
+  'monitor_form.error_headers_must_object': '請求標頭必須為字串鍵值的 JSON 物件',
+  'monitor_form.error_header_value_string': '請求標頭 "{key}" 的值必須為字串',
   'monitor_form.error_status_rules_empty': '狀態碼不能為空',
   'monitor_form.error_status_rule_empty': '狀態碼項目不能為空',
   'monitor_form.error_status_rule_invalid':
@@ -1446,8 +1449,7 @@ const zhTw: LocaleMessages = {
   'notification_form.error_headers_invalid_json': '請求標頭的 JSON 格式無效',
   'notification_form.error_headers_must_object':
     '請求標頭 JSON 必須為物件（例如 {"Authorization":"Bearer ..."}）',
-  'notification_form.error_header_value_string':
-    '請求標頭 "{key}" 的值必須為字串或已核准的密鑰引用',
+  'notification_form.error_header_value_string': '請求標頭 "{key}" 的值必須為字串',
   'notification_form.error_payload_template_invalid_json': 'Payload 模板必須是合法的 JSON',
 
   'admin_analytics.analytics_title': '分析',

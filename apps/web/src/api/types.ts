@@ -4,9 +4,6 @@ export type MonitorStatus = 'up' | 'down' | 'maintenance' | 'paused' | 'unknown'
 export type CheckStatus = 'up' | 'down' | 'maintenance' | 'unknown';
 export type MonitorType = 'http' | 'tcp';
 export type HttpResponseMatchMode = 'contains' | 'regex';
-export type MonitorHeaderValue =
-  | string
-  | { secret_ref: 'CLOUDFLARE_CLIENT_ID' | 'CLOUDFLARE_CLIENT_SECRET' };
 /** Exact code or inclusive range (100-599). Matches worker/DB status rule JSON. */
 export type StatusCodeRule = number | { from: number; to: number };
 export type SupportedLocale = 'en' | 'zh-CN' | 'zh-TW' | 'ja' | 'es';
@@ -364,7 +361,8 @@ export interface AdminMonitor {
   interval_sec: number;
   timeout_ms: number;
   http_method: string | null;
-  http_headers_json: Record<string, MonitorHeaderValue> | null;
+  http_auth_mode: 'none' | 'cloudflare_access';
+  http_headers_json: Record<string, string> | null;
   http_body: string | null;
   follow_redirects: boolean;
   expected_status_json: StatusCodeRule[] | null;
@@ -396,7 +394,8 @@ export interface CreateMonitorInput {
   interval_sec?: number;
   timeout_ms?: number;
   http_method?: string;
-  http_headers_json?: Record<string, MonitorHeaderValue>;
+  http_auth_mode?: 'none' | 'cloudflare_access';
+  http_headers_json?: Record<string, string>;
   http_body?: string;
   follow_redirects?: boolean;
   expected_status_json?: StatusCodeRule[];
@@ -419,7 +418,8 @@ export interface PatchMonitorInput {
   interval_sec?: number;
   timeout_ms?: number;
   http_method?: string;
-  http_headers_json?: Record<string, MonitorHeaderValue> | null;
+  http_auth_mode?: 'none' | 'cloudflare_access';
+  http_headers_json?: Record<string, string> | null;
   http_body?: string | null;
   follow_redirects?: boolean;
   expected_status_json?: StatusCodeRule[] | null;

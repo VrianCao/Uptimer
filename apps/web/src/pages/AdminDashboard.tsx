@@ -486,7 +486,8 @@ export function AdminDashboard() {
     onSuccess: (_data, id) => {
       queryClient.setQueryData(
         ['admin-monitors'],
-        (old: { monitors: AdminMonitor[] } | undefined) => ({
+        (old: { monitors: AdminMonitor[]; cloudflare_access_available?: boolean } | undefined) => ({
+          cloudflare_access_available: old?.cloudflare_access_available === true,
           monitors: (old?.monitors ?? []).filter((m) => m.id !== id),
         }),
       );
@@ -498,7 +499,8 @@ export function AdminDashboard() {
     onSuccess: (data) => {
       queryClient.setQueryData(
         ['admin-monitors'],
-        (old: { monitors: AdminMonitor[] } | undefined) => ({
+        (old: { monitors: AdminMonitor[]; cloudflare_access_available?: boolean } | undefined) => ({
+          cloudflare_access_available: old?.cloudflare_access_available === true,
           monitors: (old?.monitors ?? []).map((m) => (m.id === data.monitor.id ? data.monitor : m)),
         }),
       );
@@ -510,7 +512,8 @@ export function AdminDashboard() {
     onSuccess: (data) => {
       queryClient.setQueryData(
         ['admin-monitors'],
-        (old: { monitors: AdminMonitor[] } | undefined) => ({
+        (old: { monitors: AdminMonitor[]; cloudflare_access_available?: boolean } | undefined) => ({
+          cloudflare_access_available: old?.cloudflare_access_available === true,
           monitors: (old?.monitors ?? []).map((m) => (m.id === data.monitor.id ? data.monitor : m)),
         }),
       );
@@ -2534,6 +2537,9 @@ export function AdminDashboard() {
             <>
               {modal.type === 'create-monitor' && (
                 <MonitorForm
+                  cloudflareAccessAvailable={
+                    monitorsQuery.data?.cloudflare_access_available === true
+                  }
                   onSubmit={(data) => createMonitorMut.mutate(data)}
                   onCancel={closeModal}
                   isLoading={createMonitorMut.isPending}
@@ -2543,6 +2549,9 @@ export function AdminDashboard() {
               )}
               {modal.type === 'edit-monitor' && (
                 <MonitorForm
+                  cloudflareAccessAvailable={
+                    monitorsQuery.data?.cloudflare_access_available === true
+                  }
                   monitor={modal.monitor}
                   onSubmit={(data) => updateMonitorMut.mutate({ id: modal.monitor.id, data })}
                   onCancel={closeModal}
