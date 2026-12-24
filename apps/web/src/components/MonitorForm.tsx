@@ -25,6 +25,7 @@ type CommonProps = {
   isLoading?: boolean;
   error?: string | undefined;
   groupOptions?: string[];
+  cloudflareAccessAvailable?: boolean;
 };
 
 type CreateProps = CommonProps & {
@@ -406,6 +407,9 @@ export function MonitorForm(props: CreateProps | EditProps) {
         : 'contains',
     );
 
+  const [useCloudflareAccess, setUseCloudflareAccess] = useState(
+    monitor?.http_auth_mode === 'cloudflare_access',
+  );
   const headersParse = useMemo(() => parseHeadersJson(httpHeadersJson, t), [httpHeadersJson, t]);
   const displayUrlParse = useMemo(
     () => parseOptionalDisplayUrlInput(displayUrl, t),
@@ -437,6 +441,7 @@ export function MonitorForm(props: CreateProps | EditProps) {
     target.trim().length > 0 &&
     displayUrlParse.ok &&
     groupSortOrderParse.ok &&
+    (type !== 'http' || !useCloudflareAccess || props.cloudflareAccessAvailable === true) &&
     (type !== 'http' ||
       !showAdvancedHttp ||
       (headersParse.ok &&
@@ -474,10 +479,11 @@ export function MonitorForm(props: CreateProps | EditProps) {
       }
 
       if (type === 'http') {
-        data.http_method = httpMethod;
+        data.http_method = useCloudflareAccess && httpMethod !== 'HEAD' ? 'GET' : httpMethod;
+        data.http_auth_mode = useCloudflareAccess ? 'cloudflare_access' : 'none';
 
         if (showAdvancedHttp) {
-          data.follow_redirects = followRedirects;
+          data.follow_redirects = useCloudflareAccess ? false : followRedirects;
 
           if (headersParse.ok) {
             data.http_headers_json =
@@ -492,7 +498,7 @@ export function MonitorForm(props: CreateProps | EditProps) {
             data.forbidden_status_json = forbiddenStatusParse.value;
           }
 
-          data.http_body = httpBody.trim().length > 0 ? httpBody : null;
+          data.http_body = !useCloudflareAccess && httpBody.trim().length > 0 ? httpBody : null;
           data.response_keyword = responseKeyword.trim().length > 0 ? responseKeyword.trim() : null;
           data.response_keyword_mode =
             responseKeyword.trim().length > 0 ? responseKeywordMode : null;
@@ -506,7 +512,7 @@ export function MonitorForm(props: CreateProps | EditProps) {
           data.expected_status_json = null;
           data.forbidden_status_json = null;
           data.http_body = null;
-          data.follow_redirects = true;
+          data.follow_redirects = !useCloudflareAccess;
           data.response_keyword = null;
           data.response_keyword_mode = null;
           data.response_forbidden_keyword = null;
@@ -525,10 +531,12 @@ export function MonitorForm(props: CreateProps | EditProps) {
     }
 
     if (type === 'http') {
-      data.http_method = httpMethod;
+      data.http_method = useCloudflareAccess && httpMethod !== 'HEAD' ? 'GET' : httpMethod;
+      data.http_auth_mode = useCloudflareAccess ? 'cloudflare_access' : 'none';
+      if (useCloudflareAccess) data.follow_redirects = false;
 
       if (showAdvancedHttp) {
-        data.follow_redirects = followRedirects;
+        data.follow_redirects = useCloudflareAccess ? false : followRedirects;
 
         if (headersParse.ok && Object.keys(headersParse.value).length > 0) {
           data.http_headers_json = headersParse.value;
@@ -542,7 +550,7 @@ export function MonitorForm(props: CreateProps | EditProps) {
           data.forbidden_status_json = forbiddenStatusParse.value;
         }
 
-        if (httpBody.trim().length > 0) {
+        if (!useCloudflareAccess && httpBody.trim().length > 0) {
           data.http_body = httpBody;
         }
 
@@ -733,10 +741,18 @@ export function MonitorForm(props: CreateProps | EditProps) {
             className={selectClass}
           >
             <option value="GET">GET</option>
-            <option value="POST">POST</option>
-            <option value="PUT">PUT</option>
-            <option value="PATCH">PATCH</option>
-            <option value="DELETE">DELETE</option>
+            <option value="POST" disabled={useCloudflareAccess}>
+              POST
+            </option>
+            <option value="PUT" disabled={useCloudflareAccess}>
+              PUT
+            </option>
+            <option value="PATCH" disabled={useCloudflareAccess}>
+              PATCH
+            </option>
+            <option value="DELETE" disabled={useCloudflareAccess}>
+              DELETE
+            </option>
             <option value="HEAD">HEAD</option>
           </select>
         </div>
@@ -773,6 +789,30 @@ export function MonitorForm(props: CreateProps | EditProps) {
 
       {type === 'http' && (
         <div className="border-t border-slate-200 dark:border-slate-700 pt-4">
+          {(props.cloudflareAccessAvailable || useCloudflareAccess) && (
+            <label className="mb-3 flex items-start gap-3 text-sm text-slate-700 dark:text-slate-300">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={useCloudflareAccess}
+                disabled={!props.cloudflareAccessAvailable && !useCloudflareAccess}
+                onChange={(e) => {
+                  setUseCloudflareAccess(e.target.checked);
+                  if (e.target.checked) {
+                    if (httpMethod !== 'HEAD') setHttpMethod('GET');
+                    setFollowRedirects(false);
+                    setHttpBody('');
+                  }
+                }}
+              />
+              <span>
+                <span className="font-medium">{t('monitor_form.cloudflare_access')}</span>
+                <span className={`mt-1 block ${FIELD_HELP_CLASS}`}>
+                  {t('monitor_form.cloudflare_access_help')}
+                </span>
+              </span>
+            </label>
+          )}
           <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
             <input
               type="checkbox"
@@ -788,6 +828,7 @@ export function MonitorForm(props: CreateProps | EditProps) {
                 <input
                   type="checkbox"
                   checked={followRedirects}
+                  disabled={useCloudflareAccess}
                   onChange={(e) => setFollowRedirects(e.target.checked)}
                   className="mt-1"
                 />
@@ -868,6 +909,7 @@ export function MonitorForm(props: CreateProps | EditProps) {
                 <textarea
                   id={fieldId + '-13'}
                   value={httpBody}
+                  disabled={useCloudflareAccess}
                   onChange={(e) => setHttpBody(e.target.value)}
                   className={`${textareaClass} font-mono`}
                   rows={4}

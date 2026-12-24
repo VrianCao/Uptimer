@@ -361,6 +361,7 @@ export interface AdminMonitor {
   interval_sec: number;
   timeout_ms: number;
   http_method: string | null;
+  http_auth_mode: 'none' | 'cloudflare_access';
   http_headers_json: Record<string, string> | null;
   http_body: string | null;
   follow_redirects: boolean;
@@ -393,6 +394,7 @@ export interface CreateMonitorInput {
   interval_sec?: number;
   timeout_ms?: number;
   http_method?: string;
+  http_auth_mode?: 'none' | 'cloudflare_access';
   http_headers_json?: Record<string, string>;
   http_body?: string;
   follow_redirects?: boolean;
@@ -416,6 +418,7 @@ export interface PatchMonitorInput {
   interval_sec?: number;
   timeout_ms?: number;
   http_method?: string;
+  http_auth_mode?: 'none' | 'cloudflare_access';
   http_headers_json?: Record<string, string> | null;
   http_body?: string | null;
   follow_redirects?: boolean;

@@ -47,6 +47,7 @@ export const createMonitorInputSchema = z
     timeout_ms: z.number().int().min(1000).optional(),
 
     http_method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']).optional(),
+    http_auth_mode: z.enum(['none', 'cloudflare_access']).optional(),
     http_headers_json: httpHeadersJsonSchema.optional(),
     http_body: z.string().optional(),
     follow_redirects: z.boolean().optional(),
@@ -73,6 +74,7 @@ export const createMonitorInputSchema = z
     if (
       val.type === 'tcp' &&
       (val.http_method !== undefined ||
+        val.http_auth_mode !== undefined ||
         val.http_headers_json !== undefined ||
         val.http_body !== undefined ||
         val.follow_redirects !== undefined ||
@@ -115,6 +117,7 @@ export const patchMonitorInputSchema = z
     timeout_ms: z.number().int().min(1000).optional(),
 
     http_method: z.enum(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']).optional(),
+    http_auth_mode: z.enum(['none', 'cloudflare_access']).optional(),
     http_headers_json: httpHeadersJsonSchema.nullable().optional(),
     http_body: z.string().nullable().optional(),
     follow_redirects: z.boolean().optional(),

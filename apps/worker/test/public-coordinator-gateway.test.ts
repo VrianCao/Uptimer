@@ -45,7 +45,11 @@ describe('public coordinator gateway', () => {
         f.ctx,
       );
       expect(allowed.status).toBe(200);
-      expect(await allowed.json()).toEqual({ monitors: [], next_cursor: null });
+      expect(await allowed.json()).toEqual({
+        monitors: [],
+        next_cursor: null,
+        cloudflare_access_available: false,
+      });
       const invalid = await worker.fetch(
         new Request('https://uptimer.example/api/v1/admin/monitors', {
           method: 'POST',

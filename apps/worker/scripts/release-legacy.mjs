@@ -159,7 +159,10 @@ export async function captureLegacySnapshots(workerUrl, request) {
   return { homepage, status };
 }
 export async function legacyMigrationBatch(directory, migration, planHash, appliedCount) {
-  if (!/^00(?:1[5-9]|2[0-5])_[a-z0-9_]+\.sql$/.test(migration))
+  if (
+    !/^00(?:1[5-9]|2[0-5])_[a-z0-9_]+\.sql$/.test(migration) &&
+    migration !== '0026_monitor_http_auth_mode.sql'
+  )
     throw Error('Unsupported legacy migration');
   const source = await readFile(join(directory, 'migrations', migration), 'utf8');
   const statements = unstable_splitSqlQuery(source).map((sql) => ({ sql }));
@@ -198,7 +201,8 @@ export function eligibleLegacyUpgrade(plan, state) {
     !plan.before.legacy &&
     plan.before.legacyCatalog === true &&
     state.applied.length === 14 &&
-    state.pending.length === 11
+    state.pending.length === 12 &&
+    state.pending.at(-1) === '0026_monitor_http_auth_mode.sql'
   );
 }
 export function releaseConfigForLegacy(cfg, { maintenance = false } = {}) {

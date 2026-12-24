@@ -354,7 +354,8 @@ export async function verifyAdminToken(token: string): Promise<void> {
 export async function fetchAdminMonitors(
   limit = 50,
   signal?: AbortSignal,
-): Promise<{ monitors: AdminMonitor[] }> {
+): Promise<{ monitors: AdminMonitor[]; cloudflare_access_available: boolean }> {
+  let cloudflareAccessAvailable = false;
   const monitors = new Map<number, AdminMonitor>();
   const seen = new Set<string>();
   let cursor: string | undefined;
@@ -368,7 +369,9 @@ export async function fetchAdminMonitors(
     const page = await handleResponse<{
       monitors: AdminMonitor[];
       next_cursor?: string | null;
+      cloudflare_access_available?: boolean;
     }>(res);
+    cloudflareAccessAvailable = page.cloudflare_access_available === true;
     for (const monitor of page.monitors) monitors.set(monitor.id, monitor);
     cursor = page.next_cursor ?? undefined;
     if (cursor) {
@@ -377,7 +380,10 @@ export async function fetchAdminMonitors(
       seen.add(cursor);
     }
   } while (cursor);
-  return { monitors: [...monitors.values()] };
+  return {
+    monitors: [...monitors.values()],
+    cloudflare_access_available: cloudflareAccessAvailable,
+  };
 }
 
 export async function createMonitor(input: CreateMonitorInput): Promise<{ monitor: AdminMonitor }> {

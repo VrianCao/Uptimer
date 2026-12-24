@@ -340,6 +340,9 @@ const en = {
   'monitor_form.follow_redirects': 'Follow redirects',
   'monitor_form.follow_redirects_help':
     'When off, the check stops at the first 3xx response. Add that status code below if it should count as up.',
+  'monitor_form.cloudflare_access': 'Use Cloudflare Access service token',
+  'monitor_form.cloudflare_access_help':
+    'Only trusted HTTPS destinations, GET/HEAD, no body or redirects; custom headers restricted to Accept and User-Agent. Credentials are managed in the Worker.',
   'monitor_form.headers_optional': 'Headers (JSON, optional)',
   'monitor_form.headers_placeholder': '{"Authorization":"Bearer ..."}',
   'monitor_form.headers_help': 'Tip: set Content-Type here if you use a request body.',
@@ -833,6 +836,9 @@ const zhCn: LocaleMessages = {
   'monitor_form.follow_redirects': '跟随跳转',
   'monitor_form.follow_redirects_help':
     '关闭后，探测会停在第一个 3xx 响应；如需视为成功，请在下方期望状态码中加入对应 3xx。',
+  'monitor_form.cloudflare_access': '使用 Cloudflare Access 服务令牌',
+  'monitor_form.cloudflare_access_help':
+    '仅允许受信任的 HTTPS 目标、GET/HEAD，无请求体且禁用重定向；自定义头仅限 Accept 和 User-Agent。凭据在 Worker 中管理。',
   'monitor_form.headers_optional': '请求头（JSON，可选）',
   'monitor_form.headers_placeholder': '{"Authorization":"Bearer ..."}',
   'monitor_form.headers_help': '提示：如果要发送请求体，请在此设置 Content-Type。',
@@ -1316,6 +1322,9 @@ const zhTw: LocaleMessages = {
   'monitor_form.follow_redirects': '允許自動重新導向',
   'monitor_form.follow_redirects_help':
     '關閉後，檢查會在遇到首個 3xx 回應時停止；若需將其視為成功，請在下方預期狀態碼中加入對應的 3xx。',
+  'monitor_form.cloudflare_access': '使用 Cloudflare Access 服務權杖',
+  'monitor_form.cloudflare_access_help':
+    '僅允許受信任的 HTTPS 目標、GET/HEAD，無請求 Body 且停用重新導向；自訂標頭僅限 Accept 和 User-Agent。憑據在 Worker 中管理。',
   'monitor_form.headers_optional': '請求標頭（JSON，選填）',
   'monitor_form.headers_placeholder': '{"Authorization":"Bearer ..."}',
   'monitor_form.headers_help': '提示：若要發送請求 Body，請在此設定 Content-Type。',

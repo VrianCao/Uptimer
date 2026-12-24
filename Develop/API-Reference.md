@@ -751,3 +751,18 @@ Drizzle ORM：
   - https://orm.drizzle.team/docs/insert
   - https://orm.drizzle.team/docs/update
   - https://orm.drizzle.team/docs/delete
+
+### Optional Cloudflare Access monitor authentication
+
+An HTTP monitor can opt in to native Cloudflare Access service-token authentication using the **Use Cloudflare Access service token** checkbox. The API stores only `http_auth_mode: "cloudflare_access"` (default: `"none"`); HTTP header JSON remains unchanged. The monitor-list response includes only a boolean `cloudflare_access_available` capability. Credentials and trusted scopes are not exposed by the monitor API.
+
+The deployment owner configures dedicated Worker Secrets `CLOUDFLARE_CLIENT_ID` and `CLOUDFLARE_CLIENT_SECRET` with narrowly scoped credentials. The deployment owner must explicitly trust either:
+
+- `CLOUDFLARE_ACCESS_TRUSTED_ZONE`: one canonical registrable DNS zone which is entirely under the operator's control. Public registry suffixes, shared/private suffixes, IP addresses, special-use domains and wildcards are rejected. Do not select a zone that contains untrusted or delegated subdomains; use exact origins instead.
+- `CLOUDFLARE_ACCESS_TRUSTED_ORIGINS`: a JSON array of exact HTTPS origins (no path or trailing slash), for a narrower scope. Each trusted origin can be reused for different readiness paths.
+
+These deployment settings are independent of monitor configuration and can be stored as Worker Secrets to preserve them through managed releases. No per-monitor URL changes to the deployment are required within the selected boundary. Only trusted HTTPS destinations using the default port are permitted. Only GET/HEAD, no request body and redirects disabled; additional headers are limited to Accept and User-Agent. Missing configuration or an out-of-scope destination fails closed without a network request.
+
+A pinned Public Suffix List implementation (`tldts`, including private suffixes) is used rather than attempting to infer ownership from DNS labels alone. The deployment operator is still responsible for verifying ownership of the selected zone and using a dedicated least-privilege service token. This dependency introduces no new service or network lookup.
+
+Existing monitors continue using the ordinary HTTP transport without credentials. Resolved secrets never enter monitor records, API responses, exports, or transport-error logs produced by Uptimer. Visibility is unchanged; use the existing hidden-monitor option and dashboard access controls for private services. If reverting to an older worker version, pause Access-enabled monitors first so the older runtime does not perform unauthenticated checks.

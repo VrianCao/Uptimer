@@ -55,6 +55,50 @@ describe('Free Plan scheduled resource envelope', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
+  it('provides opt-in Access mode to the scheduled Worker path without persisting credentials', async () => {
+    const f = cohortFixture();
+    const target = 'https://api.synthetic-monitor-fixture.com/readiness';
+    f.sqlite
+      .prepare(
+        "UPDATE monitors SET target=?,http_auth_mode='cloudflare_access',follow_redirects=0 WHERE id=1",
+      )
+      .run(target);
+    f.env.CLOUDFLARE_ACCESS_TRUSTED_ZONE = 'synthetic-monitor-fixture.com';
+    f.env.CLOUDFLARE_CLIENT_ID = 'synthetic-id';
+    f.env.CLOUDFLARE_CLIENT_SECRET = 'synthetic-secret';
+    const mock = vi.mocked(runHttpCheck).mockReset().mockResolvedValue({
+      status: 'up',
+      latencyMs: 42,
+      httpStatus: 200,
+      error: null,
+      attempts: 1,
+    });
+    try {
+      const response = await worker.fetch(f.request(), f.env, f.ctx);
+      expect(response.status).toBe(200);
+      expect(mock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: target,
+          followRedirects: false,
+          authMode: 'cloudflare_access',
+          headers: null,
+          headerSecrets: {
+            trustedZone: 'synthetic-monitor-fixture.com',
+            trustedOrigins: undefined,
+            clientId: 'synthetic-id',
+            clientSecret: 'synthetic-secret',
+          },
+        }),
+      );
+      expect(
+        f.sqlite.prepare('SELECT http_auth_mode,http_headers_json FROM monitors WHERE id=1').get(),
+      ).toEqual({ http_auth_mode: 'cloudflare_access', http_headers_json: null });
+      expect(await response.text()).not.toContain('synthetic-secret');
+    } finally {
+      f.sqlite.close();
+    }
+  });
+
   it('respects a custom service-batch concurrency before starting more probes', async () => {
     const f = cohortFixture();
     for (let id = 4; id <= 12; id++) {

@@ -1,3 +1,4 @@
+import { monitorHeaderSecrets } from './monitor/header-secrets';
 import { z } from 'zod';
 import { hasValidAdminBearer } from './middleware/admin-token';
 import { getSiteCoordinator } from './coordinator-binding';
@@ -952,6 +953,7 @@ async function handleInternalScheduledCheckBatch(
     const runBatch = async () =>
       await runExclusivePersistedMonitorBatch({
         db: env.DB,
+        headerSecrets: monitorHeaderSecrets(env),
         ids,
         checkedAt: parsedBody.checked_at,
         bufferSamples: usesBoundedPublicSeeds(env),

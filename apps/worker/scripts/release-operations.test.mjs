@@ -447,6 +447,10 @@ test('legacy Apply resumes after a committed migration loses its response; old w
     'global',
   );
   assert.equal(db.prepare('SELECT count(*) AS n FROM check_results').get().n, 1);
+  assert.equal(
+    db.prepare('SELECT http_auth_mode FROM monitors WHERE id=1').get().http_auth_mode,
+    'none',
+  );
   assert.throws(() => oldIncident.run('Old writer after recovery'), /obsolete writer/);
   db.exec(
     "BEGIN; PRAGMA defer_foreign_keys=ON; INSERT INTO incidents (title,status,impact,started_at,scope) VALUES ('New writer','investigating','minor',100,'global'); COMMIT;",
