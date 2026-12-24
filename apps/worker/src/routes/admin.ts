@@ -1,3 +1,4 @@
+import { monitorHeaderSecrets } from '../monitor/header-secrets';
 import { queuePublicHomepageSnapshotRefresh } from '../public/queue-refresh';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -765,6 +766,7 @@ adminRoutes.post('/monitors/:id/test', async (c) => {
       headers: parseDbJsonNullable(httpHeadersJsonSchema, monitor.httpHeadersJson, {
         field: 'http_headers_json',
       }),
+      headerSecrets: monitorHeaderSecrets(c.env),
       body: monitor.httpBody,
       followRedirects: monitor.followRedirects,
       expectedStatus: parseDbJsonNullable(expectedStatusJsonSchema, monitor.expectedStatusJson, {

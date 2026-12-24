@@ -52,7 +52,12 @@ export function serializeDbJsonNullable<T>(
   return serializeDbJson(schema, value, opts);
 }
 
-export const httpHeadersJsonSchema = z.record(z.string());
+export const monitorHeaderSecretRefSchema = z
+  .object({
+    secret_ref: z.enum(['CLOUDFLARE_CLIENT_ID', 'CLOUDFLARE_CLIENT_SECRET']),
+  })
+  .strict();
+export const httpHeadersJsonSchema = z.record(z.union([z.string(), monitorHeaderSecretRefSchema]));
 export type HttpHeadersJson = z.infer<typeof httpHeadersJsonSchema>;
 
 /** Single code (legacy) or inclusive range. Codes must be 100-599; ranges require from <= to. */

@@ -8,13 +8,16 @@ import {
   type PreparedHttpResponseAssertion,
 } from './http-assertions';
 import { validateHttpTarget } from './targets';
+import { resolveMonitorHeaders, type MonitorHeaderSecrets } from './header-secrets';
+import type { HttpHeadersJson } from '@uptimer/db/json';
 import type { CheckOutcome } from './types';
 
 export type HttpCheckConfig = {
   url: string;
   timeoutMs: number;
   method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD';
-  headers: Record<string, string> | null;
+  headers: HttpHeadersJson | null;
+  headerSecrets?: MonitorHeaderSecrets | undefined;
   body: string | null;
   followRedirects: boolean;
   expectedStatus: StatusCodeRule[] | null;
@@ -78,11 +81,13 @@ async function fetchWithTimeout(
 async function attemptHttpCheck(
   config: HttpCheckConfig,
   assertions: PreparedHttpResponseAssertion[],
+  resolvedHeaders: Record<string, string> | null,
+  usesSecrets: boolean,
 ): Promise<Omit<CheckOutcome, 'attempts'>> {
   const started = performance.now();
 
   try {
-    const headers = new Headers(config.headers ?? undefined);
+    const headers = new Headers(resolvedHeaders ?? undefined);
     if (!headers.has('user-agent')) {
       headers.set('User-Agent', USER_AGENT);
     }
@@ -166,7 +171,7 @@ async function attemptHttpCheck(
       status: 'down',
       latencyMs,
       httpStatus: null,
-      error: toErrorMessage(err),
+      error: usesSecrets ? 'Authenticated HTTP request failed' : toErrorMessage(err),
     };
   }
 }
@@ -193,11 +198,27 @@ export async function runHttpCheck(config: HttpCheckConfig): Promise<CheckOutcom
     };
   }
 
+  const resolved = resolveMonitorHeaders(config);
+  if (!resolved.ok) {
+    return {
+      status: 'unknown',
+      latencyMs: null,
+      httpStatus: null,
+      error: resolved.error,
+      attempts: 1,
+    };
+  }
+
   const maxAttempts = 1 + RETRY_DELAYS_MS.length;
   let last: CheckOutcome | null = null;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const r = await attemptHttpCheck(config, preparedAssertions.assertions);
+    const r = await attemptHttpCheck(
+      config,
+      preparedAssertions.assertions,
+      resolved.headers,
+      resolved.usesSecrets,
+    );
     const outcome: CheckOutcome = { ...r, attempts: attempt };
 
     if (outcome.status === 'up') {

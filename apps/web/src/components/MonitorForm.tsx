@@ -5,6 +5,7 @@ import type {
   CreateMonitorInput,
   HttpResponseMatchMode,
   MonitorType,
+  MonitorHeaderValue,
   PatchMonitorInput,
   StatusCodeRule,
 } from '../api/types';
@@ -192,7 +193,7 @@ function parseStatusRuleFromJsonItem(
 function parseHeadersJson(
   text: string,
   t: TranslateFn,
-): { ok: true; value: Record<string, string> } | { ok: false; error: string } {
+): { ok: true; value: Record<string, MonitorHeaderValue> } | { ok: false; error: string } {
   const trimmed = text.trim();
   if (!trimmed) return { ok: true as const, value: {} };
 
@@ -211,12 +212,21 @@ function parseHeadersJson(
   }
 
   for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
-    if (typeof v !== 'string') {
+    if (typeof v === 'string') continue;
+    if (
+      !v ||
+      typeof v !== 'object' ||
+      Array.isArray(v) ||
+      Object.keys(v).length !== 1 ||
+      !('secret_ref' in v) ||
+      typeof v.secret_ref !== 'string' ||
+      !['CLOUDFLARE_CLIENT_ID', 'CLOUDFLARE_CLIENT_SECRET'].includes(v.secret_ref)
+    ) {
       return { ok: false as const, error: t('monitor_form.error_header_value_string', { key: k }) };
     }
   }
 
-  return { ok: true as const, value: parsed as Record<string, string> };
+  return { ok: true as const, value: parsed as Record<string, MonitorHeaderValue> };
 }
 
 function parseStatusRulesInput(

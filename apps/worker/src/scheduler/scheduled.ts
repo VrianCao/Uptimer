@@ -1,3 +1,4 @@
+import { monitorHeaderSecrets, type MonitorHeaderSecrets } from '../monitor/header-secrets';
 import { runtimeProfile } from '../runtime-profile';
 import { loadCheckSummary, appendCheck, serializeCheckSummary } from '../public/check-summary';
 import pLimit from 'p-limit';
@@ -7,6 +8,7 @@ import {
   forbiddenStatusJsonSchema,
   httpHeadersJsonSchema,
   parseDbJsonNullable,
+  type HttpHeadersJson,
   type StatusCodeRule,
 } from '@uptimer/db/json';
 import type { HttpResponseMatchMode, MonitorStatus } from '@uptimer/db/schema';
@@ -873,6 +875,7 @@ export async function runScheduledBatchCohort(
         const notify = module ? await module.createNotifyContext(env, ctx) : null;
         return await runExclusivePersistedMonitorBatch({
           db: env.DB,
+          headerSecrets: monitorHeaderSecrets(env),
           ids,
           checkedAt: context.checkedAt,
           bufferSamples: usesBoundedPublicSeeds(env),
@@ -937,7 +940,7 @@ type CachedMonitorHttpJson = {
   http_headers_json: string | null;
   expected_status_json: string | null;
   forbidden_status_json: string | null;
-  httpHeaders: Record<string, string> | null;
+  httpHeaders: HttpHeadersJson | null;
   expectedStatus: StatusCodeRule[] | null;
   forbiddenStatus: StatusCodeRule[] | null;
 };
@@ -1330,6 +1333,7 @@ async function listPendingMonitorRowsByIds(
 
 export async function runExclusivePersistedMonitorBatch(opts: {
   db: D1Database;
+  headerSecrets?: MonitorHeaderSecrets | undefined;
   ids: readonly number[];
   checkedAt: number;
   suppressedMonitorIds?: ReadonlySet<number>;
@@ -1364,6 +1368,7 @@ export async function runExclusivePersistedMonitorBatch(opts: {
     }
     return await runPersistedMonitorBatch({
       db: opts.db,
+      headerSecrets: opts.headerSecrets,
       rows,
       checkedAt: opts.checkedAt,
       bufferSamples: opts.bufferSamples ?? false,
@@ -1479,6 +1484,7 @@ export async function runExclusivePersistedMonitorBatch(opts: {
 
     const result = await runPersistedMonitorBatch({
       db: opts.db,
+      headerSecrets: opts.headerSecrets,
       rows,
       checkedAt: opts.checkedAt,
       bufferSamples: opts.bufferSamples ?? false,
@@ -1769,6 +1775,7 @@ async function runDueMonitor(
   checkedAt: number,
   maintenanceSuppressed: boolean,
   stateMachineConfig: { failuresToDownFromUp: number; successesToUpFromDown: number },
+  headerSecrets?: MonitorHeaderSecrets,
 ): Promise<CompletedDueMonitor> {
   const prevStatus = toMonitorStatus(row.state_status);
   const prev: MonitorStateSnapshot | null =
@@ -1835,6 +1842,11 @@ async function runDueMonitor(
           timeoutMs: row.timeout_ms,
           method: httpMethod,
           headers: httpHeaders,
+          ...(headerSecrets &&
+          httpHeaders &&
+          Object.values(httpHeaders).some((value) => typeof value !== 'string')
+            ? { headerSecrets }
+            : {}),
           body: row.http_body,
           followRedirects: toBooleanDefaultTrue(row.follow_redirects),
           expectedStatus,
@@ -1975,6 +1987,7 @@ async function persistCompletedMonitors(
 
 export async function runPersistedMonitorBatch(opts: {
   db: D1Database;
+  headerSecrets?: MonitorHeaderSecrets | undefined;
   rows: DueMonitorRow[];
   bufferSamples?: boolean;
   checkedAt: number;
@@ -2000,6 +2013,7 @@ export async function runPersistedMonitorBatch(opts: {
             opts.checkedAt,
             suppressedMonitorIds.has(row.id),
             opts.stateMachineConfig,
+            opts.headerSecrets,
           ),
         ),
       ),
@@ -2345,6 +2359,7 @@ export async function runScheduledTick(
         const runInline = () =>
           runExclusivePersistedMonitorBatch({
             db: env.DB,
+            headerSecrets: monitorHeaderSecrets(env),
             ids,
             checkedAt,
             bufferSamples: usesBoundedPublicSeeds(env),
@@ -2457,6 +2472,7 @@ export async function runScheduledTick(
       const batch = directPaidWorker
         ? await runExclusivePersistedMonitorBatch({
             db: env.DB,
+            headerSecrets: monitorHeaderSecrets(env),
             ids: due.map((row) => row.id),
             checkedAt,
             sharedMonitorLeases: true,
@@ -2468,6 +2484,7 @@ export async function runScheduledTick(
           })
         : await runPersistedMonitorBatch({
             db: env.DB,
+            headerSecrets: monitorHeaderSecrets(env),
             rows: due,
             bufferSamples: usesBoundedPublicSeeds(env),
             checkedAt,

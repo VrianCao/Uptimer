@@ -55,6 +55,50 @@ describe('Free Plan scheduled resource envelope', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
+  it('provides the dedicated Access configuration to an authenticated monitor in a scheduled batch', async () => {
+    const f = cohortFixture();
+    const target = 'https://example.com/readiness';
+    const refs = {
+      'CF-Access-Client-Id': { secret_ref: 'CLOUDFLARE_CLIENT_ID' },
+      'CF-Access-Client-Secret': { secret_ref: 'CLOUDFLARE_CLIENT_SECRET' },
+    };
+    f.sqlite
+      .prepare('UPDATE monitors SET target=?, http_headers_json=?, follow_redirects=0 WHERE id=1')
+      .run(target, JSON.stringify(refs));
+    f.env.UPTIMER_MONITOR_HEADER_TARGETS = JSON.stringify([target]);
+    f.env.CLOUDFLARE_CLIENT_ID = 'synthetic-id';
+    f.env.CLOUDFLARE_CLIENT_SECRET = 'synthetic-secret';
+    const mock = vi.mocked(runHttpCheck).mockReset().mockResolvedValue({
+      status: 'up',
+      latencyMs: 42,
+      httpStatus: 200,
+      error: null,
+      attempts: 1,
+    });
+    try {
+      const response = await worker.fetch(f.request(), f.env, f.ctx);
+      expect(response.status).toBe(200);
+      expect(mock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: target,
+          followRedirects: false,
+          headers: refs,
+          headerSecrets: {
+            targets: JSON.stringify([target]),
+            clientId: 'synthetic-id',
+            clientSecret: 'synthetic-secret',
+          },
+        }),
+      );
+      expect(f.sqlite.prepare('SELECT http_headers_json FROM monitors WHERE id=1').get()).toEqual({
+        http_headers_json: JSON.stringify(refs),
+      });
+      expect(await response.text()).not.toContain('synthetic-secret');
+    } finally {
+      f.sqlite.close();
+    }
+  });
+
   it('respects a custom service-batch concurrency before starting more probes', async () => {
     const f = cohortFixture();
     for (let id = 4; id <= 12; id++) {

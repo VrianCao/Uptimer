@@ -751,3 +751,20 @@ Drizzle ORM：
   - https://orm.drizzle.team/docs/insert
   - https://orm.drizzle.team/docs/update
   - https://orm.drizzle.team/docs/delete
+
+### Optional Cloudflare Access monitor credentials
+
+HTTP monitor header values may be literal strings or explicit references to two dedicated Worker Secrets: `CLOUDFLARE_CLIENT_ID` and `CLOUDFLARE_CLIENT_SECRET`. The deployment owner configures both secrets and a separate `UPTIMER_MONITOR_HEADER_TARGETS` Worker Secret containing a JSON array of exact canonical HTTPS readiness URLs. Only authorized endpoints should be included; use a narrowly scoped service token. The allowlist and credentials are not set through the monitor API. Store the allowlist as a Worker Secret so managed deployment updates preserve it.
+
+References are disabled unless all three deployment settings are configured. The HTTP headers JSON can contain reference objects:
+
+```json
+{
+  "CF-Access-Client-Id": { "secret_ref": "CLOUDFLARE_CLIENT_ID" },
+  "CF-Access-Client-Secret": { "secret_ref": "CLOUDFLARE_CLIENT_SECRET" }
+}
+```
+
+Use the exact URL as normalized by the URL parser (including any trailing slash). Only read-only GET/HEAD checks with no body and redirects disabled may use these references. Both references are required; additional headers are restricted to Accept and User-Agent. A missing or mismatched reference results in a configuration error and no network request. Transport exceptions for authenticated checks are redacted.
+
+The default HTTP transport is unchanged. References are stored and returned as references; resolved credentials are never persisted or returned. The deployment owner must ensure these dedicated Worker Secrets are retained during upgrades. This does not change status-page visibility or notification metadata: use the existing hidden-monitor option and dashboard access controls for private services.

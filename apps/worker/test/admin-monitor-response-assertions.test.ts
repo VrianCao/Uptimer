@@ -128,6 +128,57 @@ describe('admin monitor response assertion routes', () => {
     ).toBe('Edited');
   });
 
+  it('keeps credential references in D1 and admin responses while resolving a scoped manual check', async () => {
+    const app = createAdminApp();
+    const env = createEnv();
+    const target = 'https://example.com/readiness';
+    env.UPTIMER_MONITOR_HEADER_TARGETS = JSON.stringify([target]);
+    env.CLOUDFLARE_CLIENT_ID = 'synthetic-id';
+    env.CLOUDFLARE_CLIENT_SECRET = 'synthetic-secret';
+    const refs = {
+      'CF-Access-Client-Id': { secret_ref: 'CLOUDFLARE_CLIENT_ID' },
+      'CF-Access-Client-Secret': { secret_ref: 'CLOUDFLARE_CLIENT_SECRET' },
+    };
+    const response = await requestAdmin(app, env, '/api/v1/admin/monitors', {
+      method: 'POST',
+      body: {
+        name: 'Protected readiness',
+        type: 'http',
+        target,
+        http_headers_json: refs,
+        follow_redirects: false,
+        show_on_status_page: false,
+      },
+    });
+    expect(response.status).toBe(201);
+    const payload = (await response.json()) as {
+      monitor: { id: number; http_headers_json: unknown };
+    };
+    expect(payload.monitor.http_headers_json).toEqual(refs);
+    expect(JSON.stringify(payload)).not.toContain('synthetic-secret');
+    const id = payload.monitor.id;
+    expect(
+      await env.DB.prepare('SELECT http_headers_json FROM monitors WHERE id=?')
+        .bind(id)
+        .first('http_headers_json'),
+    ).toBe(JSON.stringify(refs));
+
+    const network = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(init?.redirect).toBe('manual');
+      expect(new Headers(init?.headers).get('cf-access-client-secret')).toBe('synthetic-secret');
+      return new Response('ok');
+    });
+    globalThis.fetch = network as unknown as typeof fetch;
+    const test = await requestAdmin(app, env, '/api/v1/admin/monitors/' + id + '/test', {
+      method: 'POST',
+    });
+    expect(test.status).toBe(200);
+    const result = await test.json();
+    expect(result).toMatchObject({ result: { status: 'up', http_status: 200 } });
+    expect(JSON.stringify(result)).not.toContain('synthetic-secret');
+    expect(network).toHaveBeenCalledTimes(1);
+  });
+
   it('persists explicit assertion modes and reuses them for manual monitor tests', async () => {
     vi.useFakeTimers();
     const app = createAdminApp();
